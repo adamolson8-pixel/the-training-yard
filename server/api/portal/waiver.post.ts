@@ -1,5 +1,6 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAuth } from '../../utils/auth'
+import { emailSignedWaiverCopy } from '../../utils/waiverPdf'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
@@ -39,5 +40,21 @@ export default defineEventHandler(async (event) => {
     waiver_signed_at: signature.signed_at,
   }).eq('id', user.id)
   if (profileError) throw createError({ statusCode: 500, statusMessage: 'The signature was recorded, but the profile could not be updated.' })
-  return { success: true, signatureId: signature.id, signedAt: signature.signed_at }
+
+  // Email the signer a PDF copy of what they signed
+  const copyEmailed = await emailSignedWaiverCopy((user as any).email, {
+    variant: 'release',
+    signatureId: signature.id,
+    signedAt: signature.signed_at,
+    signerName,
+    relationship: body.guardianRelationship || null,
+    participantName,
+    participantDob: body.participantDateOfBirth || null,
+    photoConsent: body.photoConsent === true,
+    agreementStatement: 'I have read and agree to the Release of Liability and Waiver Agreement.',
+    ipAddress: getRequestIP(event, { xForwardedFor: true }) || null,
+    userAgent: getHeader(event, 'user-agent') || null,
+    documentVersion: document.version,
+  })
+  return { success: true, signatureId: signature.id, signedAt: signature.signed_at, copyEmailed }
 })

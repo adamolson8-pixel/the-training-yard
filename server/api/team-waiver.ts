@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { serverSupabaseServiceRole } from '#supabase/server'
+import { emailSignedWaiverCopy } from '../utils/waiverPdf'
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 
@@ -35,11 +36,28 @@ export default defineEventHandler(async (event) => {
     user_agent: getHeader(event, 'user-agent') || null,
     document_snapshot: { slug: document.slug, version: document.version, title: document.title, content: document.content, content_hash: document.content_hash },
     expires_at: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-  }).select('id').single()
+  }).select('id,signed_at').single()
   if (error || !signature) throw createError({ statusCode: 500, statusMessage: 'Unable to record the waiver.' })
   await (supabase as any).from('team_participants').update({
     waiver_signature_id: signature.id, guardian_name: signerName, guardian_relationship: relationship,
     waiver_token_hash: null, waiver_token_expires_at: null,
   }).eq('id', participant.id)
-  return { success: true }
+
+  // Send the parent a PDF copy of what they signed (to the address the waiver link went to)
+  const copyEmailed = await emailSignedWaiverCopy(participant.guardian_email, {
+    variant: 'participant',
+    signatureId: signature.id,
+    signedAt: signature.signed_at || new Date().toISOString(),
+    signerName,
+    relationship,
+    participantName: participant.full_name,
+    participantDob: participant.date_of_birth,
+    teamName: participant.teams?.name || null,
+    photoConsent: body.photoConsent === true,
+    agreementStatement: 'I have read and agree to the liability waiver and certify that I may sign for this participant.',
+    ipAddress: getRequestIP(event, { xForwardedFor: true }) || null,
+    userAgent: getHeader(event, 'user-agent') || null,
+    documentVersion: document.version,
+  })
+  return { success: true, copyEmailed }
 })

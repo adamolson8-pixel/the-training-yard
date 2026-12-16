@@ -86,11 +86,18 @@ async function getEmailTemplates() {
 
 // ─── Core send function ───────────────────────────────────────────────────────
 
-export async function sendEmail({ to, subject, html, text }: {
+export interface EmailAttachment {
+  filename: string
+  content: Buffer
+  contentType?: string
+}
+
+export async function sendEmail({ to, subject, html, text, attachments }: {
   to: string | string[]
   subject: string
   html: string
   text?: string
+  attachments?: EmailAttachment[]
 }) {
   const recipients = (Array.isArray(to) ? to : String(to).split(','))
     .map(a => a.trim())
@@ -106,6 +113,7 @@ export async function sendEmail({ to, subject, html, text }: {
       subject,
       html,
       text,
+      ...(attachments?.length ? { attachments: attachments.map(a => ({ filename: a.filename, content: a.content, contentType: a.contentType })) } : {}),
     })
     if (error) {
       console.error('[email:resend] Failed to send:', error)
@@ -121,12 +129,15 @@ export async function sendEmail({ to, subject, html, text }: {
     console.warn('[email] No provider configured. Email not sent. Set NUXT_RESEND_API_KEY or SMTP_* env vars.')
     return
   }
-  await transporter.sendMail({ from: FROM_ADDRESS, to: recipients, subject, html, text })
+  await transporter.sendMail({
+    from: FROM_ADDRESS, to: recipients, subject, html, text,
+    ...(attachments?.length ? { attachments: attachments.map(a => ({ filename: a.filename, content: a.content, contentType: a.contentType })) } : {}),
+  })
 }
 
 // ─── Shared HTML wrapper ─────────────────────────────────────────────────────
 
-function emailWrapper(title: string, body: string): string {
+export function emailWrapper(title: string, body: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
