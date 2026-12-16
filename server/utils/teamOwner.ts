@@ -62,7 +62,7 @@ export async function createTeamOwnerAccount(supabase: any, _event: H3Event, adm
     const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({ type: 'recovery', email })
     const tokenHash = linkData?.properties?.hashed_token
     if (linkError || !tokenHash) throw linkError || new Error('No setup link returned')
-    const setupUrl = `${siteUrl()}/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=recovery&next=${encodeURIComponent('/reset-password')}`
+    const setupUrl = `${siteUrl()}/api/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=recovery&next=${encodeURIComponent('/reset-password')}`
     const loginUrl = `${siteUrl()}/login`
     const body = `
       <h2 style="margin:0 0 8px;font-size:22px;font-weight:800;color:#111827;">Your team account is ready</h2>
