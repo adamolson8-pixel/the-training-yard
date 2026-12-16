@@ -4,7 +4,8 @@ import { recordAdminAction } from '../../utils/adminAudit'
 import { stripeClient } from '../../utils/stripeVerify'
 import { normalizeCode } from '../../utils/teamMembership'
 import { createTeamOwnerAccount } from '../../utils/teamOwner'
-import { participantWaiverCurrent, sendParticipantWaiverRequest } from '../../utils/teamWaiverRequest'
+import { sendParticipantWaiverRequest } from '../../utils/teamWaiverRequest'
+import { bulkAddParticipants, describeWaiverSend, sendMissingTeamWaivers, sendWaiverRequests } from '../../utils/teamRoster'
 
 export default defineEventHandler(async (event) => {
   const admin = await requireAdmin(event)
@@ -83,28 +84,26 @@ export default defineEventHandler(async (event) => {
   }
 
   if (action === 'request-missing-waivers') {
-    // Email every active player on the team who has no current signed waiver
-    const { data: participants, error } = await (supabase as any).from('team_participants')
-      .select('id,full_name,guardian_email,waiver_signature_id,waiver_signatures!team_participants_waiver_signature_id_fkey(expires_at,revoked_at)')
-      .eq('team_id', teamId).eq('status', 'active')
-    if (error) throw createError({ statusCode: 500, statusMessage: 'Unable to load the roster.' })
-    const missing = (participants || []).filter((p: any) => !participantWaiverCurrent(p))
-    if (!missing.length) return { success: true, notice: 'Every player on this team has a current waiver.' }
-    const sendable = missing.filter((p: any) => p.guardian_email)
-    const noEmail = missing.filter((p: any) => !p.guardian_email).map((p: any) => p.full_name)
-    const results = []
-    for (const participant of sendable) {
-      // One at a time so the mail server isn't flooded
-      try { await sendParticipantWaiverRequest(supabase, participant, team.name); results.push({ participant, ok: true }) }
-      catch (err: any) { console.error('[admin/teams] Waiver email failed:', participant.id, err?.message || err); results.push({ participant, ok: false }) }
+    const result = await sendMissingTeamWaivers(supabase, teamId, team.name)
+    if (!result.missing) return { success: true, notice: 'Every player on this team has a current waiver.' }
+    await recordAdminAction(supabase, admin.id, 'team.waivers_requested', 'team', teamId, { sent: result.sent.length, failed: result.failed.length, no_email: result.noEmail.length })
+    const { message, clean } = describeWaiverSend(result, result.missing)
+    return { success: true, [clean ? 'notice' : 'warning']: message }
+  }
+
+  if (action === 'bulk-add-participants') {
+    const { added, skipped } = await bulkAddParticipants(supabase, teamId, body.rows)
+    await recordAdminAction(supabase, admin.id, 'team.participants_uploaded', 'team', teamId, { added: added.length, skipped: skipped.length })
+    const parts = [`${added.length} player${added.length === 1 ? '' : 's'} added.`]
+    if (skipped.length) parts.push(`Already on the roster, skipped: ${skipped.join(', ')}.`)
+    let clean = !skipped.length
+    if (body.send_waivers && added.length) {
+      const result = await sendWaiverRequests(supabase, added, team.name)
+      await recordAdminAction(supabase, admin.id, 'team.waivers_requested', 'team', teamId, { sent: result.sent.length, failed: result.failed.length, no_email: result.noEmail.length })
+      const described = describeWaiverSend(result)
+      parts.push(described.message); clean = clean && described.clean
     }
-    const sent = results.filter(r => r.ok)
-    const failed = results.filter(r => !r.ok).map(r => r.participant.full_name)
-    await recordAdminAction(supabase, admin.id, 'team.waivers_requested', 'team', teamId, { sent: sent.length, failed: failed.length, no_email: noEmail.length })
-    const parts = [`Waiver emailed for ${sent.length} of ${missing.length} unsigned player${missing.length === 1 ? '' : 's'}.`]
-    if (noEmail.length) parts.push(`No guardian email: ${noEmail.join(', ')}.`)
-    if (failed.length) parts.push(`Did not send: ${failed.join(', ')}.`)
-    return { success: true, [failed.length || noEmail.length ? 'warning' : 'notice']: parts.join(' ') }
+    return { success: true, [clean ? 'notice' : 'warning']: parts.join(' ') }
   }
 
   if (action === 'add-member') {

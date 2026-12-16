@@ -5,6 +5,7 @@ import { sendEmail } from '../../utils/email'
 import { escapeHtml } from '../../utils/sanitize'
 import { teamCodeActive } from '../../utils/teamMembership'
 import { sendParticipantWaiverRequest } from '../../utils/teamWaiverRequest'
+import { bulkAddParticipants, describeWaiverSend, sendMissingTeamWaivers, sendWaiverRequests } from '../../utils/teamRoster'
 
 const SIGNUP_LINK_MAX_EMAILS = 30
 
@@ -111,6 +112,27 @@ export default defineEventHandler(async (event) => {
     if (!participant) throw createError({ statusCode: 404, statusMessage: 'Participant not found.' })
     await sendParticipantWaiverRequest(supabase, participant, participant.teams?.name)
     return { success: true }
+  }
+
+  if (action === 'bulk-add-participants') {
+    const { data: team } = await (supabase as any).from('teams').select('name').eq('id', teamId).maybeSingle()
+    const { added, skipped } = await bulkAddParticipants(supabase, teamId, body.rows)
+    const parts = [`${added.length} player${added.length === 1 ? '' : 's'} added.`]
+    if (skipped.length) parts.push(`Already on the roster, skipped: ${skipped.join(', ')}.`)
+    let clean = !skipped.length
+    if (body.sendWaivers && added.length) {
+      const described = describeWaiverSend(await sendWaiverRequests(supabase, added, team?.name))
+      parts.push(described.message); clean = clean && described.clean
+    }
+    return { success: true, message: parts.join(' '), clean }
+  }
+
+  if (action === 'request-missing-waivers') {
+    const { data: team } = await (supabase as any).from('teams').select('name').eq('id', teamId).maybeSingle()
+    const result = await sendMissingTeamWaivers(supabase, teamId, team?.name)
+    if (!result.missing) return { success: true, message: 'Every player on this team has a current waiver.', clean: true }
+    const described = describeWaiverSend(result, result.missing)
+    return { success: true, message: described.message, clean: described.clean }
   }
 
   throw createError({ statusCode: 400, statusMessage: 'Unknown team action.' })

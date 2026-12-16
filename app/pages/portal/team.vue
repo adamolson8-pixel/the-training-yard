@@ -40,13 +40,14 @@
             </form>
           </div>
           <div>
-            <h3 class="font-bold text-white mb-3">Participant Roster</h3>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h3 class="font-bold text-white">Participant Roster</h3><button v-if="missingCount(team)" class="text-sm font-bold text-amber-400 underline disabled:opacity-50" :disabled="busy" @click="sendMissingWaivers(team)">Email all missing waivers ({{ missingCount(team) }})</button></div>
             <div class="space-y-2 mb-4"><div v-for="participant in team.participants" :key="participant.id" class="rounded-lg bg-black/20 p-3 flex items-center justify-between gap-3 text-sm"><span class="text-gray-200">{{ participant.full_name }}</span><span v-if="participant.waiver_signature_id" class="text-green-400">Waiver on file</span><button v-else class="text-amber-400 underline" :disabled="busy" @click="requestWaiver(team.id, participant.id)">{{ participant.guardian_email ? 'Email waiver' : 'Guardian email needed' }}</button></div></div>
             <form class="grid sm:grid-cols-2 gap-2" @submit.prevent="addParticipant(team.id)">
               <label class="sr-only" :for="`participant-${team.id}`">Participant name</label><input :id="`participant-${team.id}`" v-model="participantForms[team.id].fullName" required class="form-input" placeholder="Participant full name">
               <label class="sr-only" :for="`guardian-${team.id}`">Guardian email</label><input :id="`guardian-${team.id}`" v-model="participantForms[team.id].guardianEmail" type="email" class="form-input" placeholder="Guardian email (if minor)">
               <button class="btn-primary text-sm sm:col-span-2" :disabled="busy">Add Participant</button>
             </form>
+            <RosterUpload :ref="el => { if (el) uploaders[team.id] = el }" class="mt-4" dark :busy="busy" @upload="(rows, send) => uploadRoster(team.id, rows, send)" />
           </div>
         </div>
       </section>
@@ -102,6 +103,26 @@ async function requestWaiver(teamId: string, participantId: string) {
     await $fetch('/api/portal/team', { method: 'POST', body: { action: 'request-waiver', teamId, participantId } })
     notice.value = 'Participant waiver request sent.'
   } catch (error: any) { noticeError.value = true; notice.value = error?.data?.statusMessage || 'Unable to send the waiver request.' }
+  finally { busy.value = false }
+}
+const uploaders: Record<string, any> = {}
+function missingCount(team: any) { return (team.participants || []).filter((p: any) => !p.waiver_signature_id).length }
+async function uploadRoster(teamId: string, rows: any[], sendWaivers: boolean) {
+  busy.value = true; notice.value = ''; noticeError.value = false
+  try {
+    const result = await $fetch<any>('/api/portal/team', { method: 'POST', body: { action: 'bulk-add-participants', teamId, rows, sendWaivers } })
+    notice.value = result.message; noticeError.value = !result.clean
+    uploaders[teamId]?.reset(); await refresh()
+  } catch (error: any) { noticeError.value = true; notice.value = error?.data?.statusMessage || 'Unable to add the players.' }
+  finally { busy.value = false }
+}
+async function sendMissingWaivers(team: any) {
+  if (!confirm(`Email the waiver to every player on ${team.name} who doesn't have one on file?`)) return
+  busy.value = true; notice.value = ''; noticeError.value = false
+  try {
+    const result = await $fetch<any>('/api/portal/team', { method: 'POST', body: { action: 'request-missing-waivers', teamId: team.id } })
+    notice.value = result.message; noticeError.value = !result.clean; await refresh()
+  } catch (error: any) { noticeError.value = true; notice.value = error?.data?.statusMessage || 'Unable to send the waivers.' }
   finally { busy.value = false }
 }
 function formatDate(value: string) { return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }
