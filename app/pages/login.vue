@@ -127,6 +127,7 @@ const isSignUp = ref(route.query.signup === 'true')
 const isForgotPassword = ref(false)
 const loading = ref(false)
 const errorMsg = ref('')
+if (route.query.link === 'expired' || route.query.link === 'invalid') errorMsg.value = 'That link is invalid or has expired. Use Forgot your password below to get a new one.'
 const successMsg = ref('')
 
 // React to URL changes if the user clicks between Log In and Sign Up in the header

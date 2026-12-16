@@ -24,13 +24,6 @@ const errorMessage = ref('')
 
 onMounted(async () => {
   try {
-    // Links the site builds itself (e.g. a new team owner's password setup) carry a token hash
-    const tokenHash = typeof route.query.token_hash === 'string' ? route.query.token_hash : ''
-    const otpType = route.query.type === 'invite' ? 'invite' : 'recovery'
-    if (tokenHash) {
-      const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType })
-      if (error) throw new Error('This link is invalid or expired. Use Forgot password on the login page to get a new one.')
-    }
     const code = typeof route.query.code === 'string' ? route.query.code : ''
     if (code) {
       const { error } = await supabase.auth.exchangeCodeForSession(code)
