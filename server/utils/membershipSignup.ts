@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { facilityDateParts } from './booking'
+import { emailSignedWaiverCopy } from './waiverPdf'
 
 /**
  * Who a membership is for and who signs for them. Players under 18 must be
@@ -42,7 +43,7 @@ export function validateMemberSignup(body: any, today: string = facilityDatePart
 }
 
 /** Records the facility waiver for a membership's player (valid one year), returning its id. */
-export async function signMembershipWaiver(supabase: any, event: H3Event, signup: ReturnType<typeof validateMemberSignup>, userId: string, teamId: string | null) {
+export async function signMembershipWaiver(supabase: any, event: H3Event, signup: ReturnType<typeof validateMemberSignup>, userId: string, teamId: string | null, signerEmail?: string | null, teamName?: string | null) {
   const { data: document, error: documentError } = await supabase.from('waiver_documents')
     .select('*').eq('slug', 'facility-liability-release').eq('active', true).order('version', { ascending: false }).limit(1).single()
   if (documentError || !document) throw createError({ statusCode: 503, message: 'The waiver service is temporarily unavailable.' })
@@ -70,5 +71,22 @@ export async function signMembershipWaiver(supabase: any, event: H3Event, signup
   if (signup.relationship === 'self') {
     await supabase.from('profiles').update({ waiver_signed: true, waiver_signed_at: signature.signed_at }).eq('id', userId)
   }
+
+  // Email the signer a PDF copy of what they signed (never blocks checkout)
+  const player = signup.relationship === 'self' ? '' : ` on behalf of ${signup.memberName} as their parent or legal guardian`
+  await emailSignedWaiverCopy(signerEmail, {
+    variant: 'release',
+    signatureId: signature.id,
+    signedAt: signature.signed_at,
+    signerName: signup.signerName,
+    relationship: signup.relationship === 'self' ? 'Self' : signup.relationshipLabel,
+    participantName: signup.memberName,
+    participantDob: signup.memberDob,
+    teamName: teamName || null,
+    agreementStatement: `I have read and agree to the Release of Liability and Waiver Agreement${player}.`,
+    ipAddress: getRequestIP(event, { xForwardedFor: true }) || null,
+    userAgent: getHeader(event, 'user-agent') || null,
+    documentVersion: document.version,
+  })
   return signature.id as string
 }

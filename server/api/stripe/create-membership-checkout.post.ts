@@ -119,7 +119,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // --- Liability waiver for the player, signed by the parent/guardian (or the adult player) ---
-  const waiverSignatureId = await signMembershipWaiver(supabase, event, signup, user.id, team?.id || null)
+  const waiverSignatureId = await signMembershipWaiver(supabase, event, signup, user.id, team?.id || null, profile?.email || user.email, team?.name || null)
 
   // --- Create Stripe Checkout Session (subscription mode) ---
   const session = await stripe.checkout.sessions.create({

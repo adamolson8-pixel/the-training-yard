@@ -3,6 +3,7 @@ import { requireAdmin } from '../../utils/auth'
 import { recordAdminAction } from '../../utils/adminAudit'
 import { stripeClient } from '../../utils/stripeVerify'
 import { normalizeCode } from '../../utils/teamMembership'
+import { createTeamOwnerAccount } from '../../utils/teamOwner'
 
 export default defineEventHandler(async (event) => {
   const admin = await requireAdmin(event)
@@ -12,8 +13,22 @@ export default defineEventHandler(async (event) => {
 
   if (action === 'create-team') {
     const name = String(body.name || '').trim()
-    const ownerId = String(body.owner_id || '')
-    if (name.length < 2 || !ownerId) throw createError({ statusCode: 400, statusMessage: 'Team name and owner account are required.' })
+    if (name.length < 2) throw createError({ statusCode: 400, statusMessage: 'Team name is required.' })
+    let ownerId = String(body.owner_id || '')
+    const notes: string[] = []
+    if (body.owner_mode === 'new') {
+      // Admin is setting up the owner's login along with the team
+      const created = await createTeamOwnerAccount(supabase, event, admin.id, {
+        fullName: String(body.owner_full_name || '').trim(),
+        email: String(body.owner_email || '').trim().toLowerCase(),
+        phone: String(body.owner_phone || '').trim(),
+        sendSetupEmail: body.send_owner_invite !== false,
+        teamName: name,
+      })
+      ownerId = created.userId
+      notes.push(created.note)
+    }
+    if (!ownerId) throw createError({ statusCode: 400, statusMessage: 'Choose an owner account or add a new one.' })
     const { data: owner } = await (supabase as any).from('profiles').select('id,email,full_name').eq('id', ownerId).maybeSingle()
     if (!owner) throw createError({ statusCode: 404, statusMessage: 'Owner account not found.' })
     const { data: team, error } = await (supabase as any).from('teams').insert({
@@ -26,7 +41,7 @@ export default defineEventHandler(async (event) => {
       team_id: team.id, user_id: owner.id, email: owner.email, full_name: owner.full_name, role: 'owner', status: 'active',
     })
     await recordAdminAction(supabase, admin.id, 'team.created', 'team', team.id, { owner_id: ownerId })
-    return { success: true, team }
+    return { success: true, team, ...(notes.length ? { notice: `Team created. ${notes.join(' ')}` } : {}) }
   }
 
   const teamId = String(body.team_id || '')
