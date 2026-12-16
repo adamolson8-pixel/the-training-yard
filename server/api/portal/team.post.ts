@@ -4,6 +4,7 @@ import { requireAuth } from '../../utils/auth'
 import { sendEmail } from '../../utils/email'
 import { escapeHtml } from '../../utils/sanitize'
 import { teamCodeActive } from '../../utils/teamMembership'
+import { sendParticipantWaiverRequest } from '../../utils/teamWaiverRequest'
 
 const SIGNUP_LINK_MAX_EMAILS = 30
 
@@ -107,19 +108,8 @@ export default defineEventHandler(async (event) => {
     const participantId = String(body.participantId || '')
     const { data: participant } = await (supabase as any).from('team_participants')
       .select('id,full_name,guardian_email,teams(name)').eq('id', participantId).eq('team_id', teamId).maybeSingle()
-    if (!participant?.guardian_email) throw createError({ statusCode: 400, statusMessage: 'Add a guardian email before requesting the waiver.' })
-    const token = randomBytes(32).toString('hex')
-    const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString()
-    await (supabase as any).from('team_participants').update({
-      waiver_token_hash: hashToken(token), waiver_token_expires_at: expiresAt, waiver_requested_at: new Date().toISOString(),
-    }).eq('id', participantId)
-    const siteUrl = String(useRuntimeConfig().public.siteUrl || process.env.URL || 'https://trainingyarddsm.com').replace(/\/$/, '')
-    const waiverUrl = `${siteUrl}/team-waiver?token=${token}`
-    await sendEmail({
-      to: participant.guardian_email,
-      subject: `Waiver required for ${participant.full_name}`,
-      html: `<p>Please review and sign The Training Yard liability waiver for <strong>${escapeHtml(participant.full_name)}</strong>${participant.teams?.name ? `, a participant with <strong>${escapeHtml(participant.teams.name)}</strong>` : ''}.</p><p><a href="${waiverUrl}">Review and sign the participant waiver</a></p><p>This private link expires in 14 days.</p>`,
-    })
+    if (!participant) throw createError({ statusCode: 404, statusMessage: 'Participant not found.' })
+    await sendParticipantWaiverRequest(supabase, participant, participant.teams?.name)
     return { success: true }
   }
 
