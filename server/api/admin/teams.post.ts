@@ -4,6 +4,7 @@ import { recordAdminAction } from '../../utils/adminAudit'
 import { stripeClient } from '../../utils/stripeVerify'
 import { normalizeCode } from '../../utils/teamMembership'
 import { createTeamOwnerAccount } from '../../utils/teamOwner'
+import { participantWaiverCurrent, sendParticipantWaiverRequest } from '../../utils/teamWaiverRequest'
 
 export default defineEventHandler(async (event) => {
   const admin = await requireAdmin(event)
@@ -59,7 +60,51 @@ export default defineEventHandler(async (event) => {
     }).select('*').single()
     if (error) throw createError({ statusCode: 500, statusMessage: 'Unable to add the participant.' })
     await recordAdminAction(supabase, admin.id, 'team.participant_added', 'participant', data.id, { team_id: teamId })
-    return { success: true, participant: data }
+    if (body.send_waiver !== false && data.guardian_email) {
+      try {
+        await sendParticipantWaiverRequest(supabase, data, team.name)
+        await recordAdminAction(supabase, admin.id, 'team.waiver_requested', 'participant', data.id, { team_id: teamId })
+        return { success: true, participant: data, notice: `${data.full_name} added. Waiver emailed to ${data.guardian_email}.` }
+      } catch (err: any) {
+        console.error('[admin/teams] Waiver email failed after adding participant:', err?.message || err)
+        return { success: true, participant: data, warning: `${data.full_name} added, but the waiver email did not send. Use Email waiver on the roster to try again.` }
+      }
+    }
+    return { success: true, participant: data, ...(data.guardian_email ? {} : { notice: `${data.full_name} added. Add a guardian email to send the waiver.` }) }
+  }
+
+  if (action === 'request-waiver') {
+    const { data: participant } = await (supabase as any).from('team_participants')
+      .select('id,full_name,guardian_email').eq('id', String(body.participant_id || '')).eq('team_id', teamId).eq('status', 'active').maybeSingle()
+    if (!participant) throw createError({ statusCode: 404, statusMessage: 'Participant not found.' })
+    await sendParticipantWaiverRequest(supabase, participant, team.name)
+    await recordAdminAction(supabase, admin.id, 'team.waiver_requested', 'participant', participant.id, { team_id: teamId })
+    return { success: true, notice: `Waiver emailed to ${participant.guardian_email} for ${participant.full_name}.` }
+  }
+
+  if (action === 'request-missing-waivers') {
+    // Email every active player on the team who has no current signed waiver
+    const { data: participants, error } = await (supabase as any).from('team_participants')
+      .select('id,full_name,guardian_email,waiver_signature_id,waiver_signatures!team_participants_waiver_signature_id_fkey(expires_at,revoked_at)')
+      .eq('team_id', teamId).eq('status', 'active')
+    if (error) throw createError({ statusCode: 500, statusMessage: 'Unable to load the roster.' })
+    const missing = (participants || []).filter((p: any) => !participantWaiverCurrent(p))
+    if (!missing.length) return { success: true, notice: 'Every player on this team has a current waiver.' }
+    const sendable = missing.filter((p: any) => p.guardian_email)
+    const noEmail = missing.filter((p: any) => !p.guardian_email).map((p: any) => p.full_name)
+    const results = []
+    for (const participant of sendable) {
+      // One at a time so the mail server isn't flooded
+      try { await sendParticipantWaiverRequest(supabase, participant, team.name); results.push({ participant, ok: true }) }
+      catch (err: any) { console.error('[admin/teams] Waiver email failed:', participant.id, err?.message || err); results.push({ participant, ok: false }) }
+    }
+    const sent = results.filter(r => r.ok)
+    const failed = results.filter(r => !r.ok).map(r => r.participant.full_name)
+    await recordAdminAction(supabase, admin.id, 'team.waivers_requested', 'team', teamId, { sent: sent.length, failed: failed.length, no_email: noEmail.length })
+    const parts = [`Waiver emailed for ${sent.length} of ${missing.length} unsigned player${missing.length === 1 ? '' : 's'}.`]
+    if (noEmail.length) parts.push(`No guardian email: ${noEmail.join(', ')}.`)
+    if (failed.length) parts.push(`Did not send: ${failed.join(', ')}.`)
+    return { success: true, [failed.length || noEmail.length ? 'warning' : 'notice']: parts.join(' ') }
   }
 
   if (action === 'add-member') {
