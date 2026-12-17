@@ -2,7 +2,14 @@
   <div class="p-4 md:p-8">
     <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
       <div><h1 class="text-2xl font-bold text-gray-900">Documents & Compliance</h1><p class="text-sm text-gray-500 mt-1">Waiver evidence, team contracts, expirations, and private files.</p></div>
-      <button class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-xl text-sm font-bold" @click="showForm = true">+ Record Document</button>
+      <button class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-xl text-sm font-bold" :disabled="loading || !!error" @click="openForm()">+ Record Document</button>
+    </div>
+
+    <div v-if="teamScoped" class="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-5">
+      <h2 class="font-bold text-blue-900">{{ selectedTeam?.name || 'Team documents' }}</h2>
+      <p v-if="selectedTeam?.organization_name" class="text-sm text-blue-800">{{ selectedTeam.organization_name }}</p>
+      <p class="text-sm text-blue-800">Contracts and waiver evidence for this team. Participant selections use its active roster.</p>
+      <NuxtLink v-if="selectedTeam" :to="{ path: '/admin/teams', query: { open: selectedTeam.id } }" class="text-sm font-bold text-blue-700 underline">Return to {{ selectedTeam.name }}</NuxtLink>
     </div>
 
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
@@ -10,9 +17,9 @@
     </div>
 
     <div v-if="requirements.length" class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-5">
-      <div class="flex items-center justify-between gap-3 mb-3"><div><h2 class="font-bold text-amber-900">Missing Requirements</h2><p class="text-xs text-amber-700">These accounts, participants, or teams are not cleared for their related online activity.</p></div><span class="bg-amber-200 text-amber-900 rounded-full px-3 py-1 text-xs font-bold">{{ requirements.length }}</span></div>
+      <div class="flex items-center justify-between gap-3 mb-3"><div><h2 class="font-bold text-amber-900">Missing Requirements</h2><p class="text-xs text-amber-700">{{ teamScoped ? 'Select a missing contract or player waiver to record it.' : 'These accounts, participants, or teams are not cleared for their related online activity.' }}</p></div><span class="bg-amber-200 text-amber-900 rounded-full px-3 py-1 text-xs font-bold">{{ requirements.length }}</span></div>
       <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-2 max-h-64 overflow-auto">
-        <button v-for="item in requirements" :key="`${item.kind}-${item.entity_id}`" class="bg-white border border-amber-200 rounded-lg p-3 text-left hover:border-amber-400" @click="recordRequirement(item)"><div class="text-xs uppercase font-bold text-amber-600">{{ item.kind.replaceAll('_', ' ') }}</div><div class="font-semibold text-gray-800">{{ item.subject }}</div><div class="text-xs text-gray-500">{{ item.detail }}</div></button>
+        <button v-for="item in requirements" :key="`${item.kind}-${item.entity_id}`" class="bg-white border border-amber-200 rounded-lg p-3 text-left hover:border-amber-400" @click="openForm(item)"><div class="text-xs uppercase font-bold text-amber-600">{{ item.kind.replaceAll('_', ' ') }}</div><div class="font-semibold text-gray-800">{{ item.subject }}</div><div class="text-xs text-gray-500">{{ item.detail }}</div></button>
       </div>
     </div>
 
@@ -49,9 +56,10 @@
     <div v-if="showForm" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
       <form class="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" @submit.prevent="submitDocument">
         <h2 class="text-xl font-bold text-gray-900">Record Waiver or Contract</h2><p class="text-sm text-gray-500 mb-5">Files are private and downloads expire after 60 seconds.</p>
+        <p v-if="teamScoped && form.entity_type === 'participant' && !participants.length" class="mb-4 text-sm text-amber-800">This team has no active players. Add a player in Teams or share the roster link first.</p>
         <div class="grid sm:grid-cols-2 gap-4">
           <label class="field">Document type *<select v-model="form.document_type" required><option value="waiver">Waiver</option><option value="contract">Contract</option><option value="other">Other</option></select></label>
-          <label class="field">Subject type *<select v-model="form.entity_type" required><option value="user">Account</option><option value="team">Team</option><option value="participant">Team participant</option></select></label>
+          <label class="field">Subject type *<select v-model="form.entity_type" required><option v-if="!teamScoped" value="user">Account</option><option v-if="form.document_type !== 'waiver'" value="team">Team</option><option value="participant">Team participant</option></select></label>
           <label class="field sm:col-span-2">Subject *<select v-model="form.entity_id" required><option value="">Select subject</option><option v-for="subject in subjectOptions" :key="subject.id" :value="subject.id">{{ subject.label }}</option></select></label>
           <label class="field">Title *<input v-model="form.title" required /></label>
           <label class="field">Signer name <span v-if="form.document_type === 'waiver'">*</span><input v-model="form.signer_name" :required="form.document_type === 'waiver'" /></label>
@@ -73,15 +81,23 @@
 definePageMeta({ layout: 'admin', middleware: ['admin'] })
 useHead({ title: 'Documents & Compliance — Admin' })
 
+const route = useRoute()
+const teamScoped = computed(() => route.query.team !== undefined)
 const records = ref<any[]>([]), requirements = ref<any[]>([]), users = ref<any[]>([]), teams = ref<any[]>([])
+const selectedTeam = computed(() => teamScoped.value ? teams.value[0] : null)
 const loading = ref(false), error = ref(''), search = ref(''), typeFilter = ref(''), statusFilter = ref('')
 const showForm = ref(false), saving = ref(false), formError = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const today = new Date().toISOString().slice(0, 10)
 const form = reactive({ document_type: 'waiver', entity_type: 'user', entity_id: '', title: 'Paper Liability Waiver', signer_name: '', signed_at: today, expires_at: '', status: 'signed', guardian_relationship: '', notes: '' })
 
-watch(() => form.document_type, type => { form.title = type === 'waiver' ? 'Paper Liability Waiver' : type === 'contract' ? 'Signed Team Contract' : 'Compliance Document'; if (type === 'waiver' && form.entity_type === 'team') form.entity_type = 'participant' })
-watch(() => form.entity_type, () => { form.entity_id = '' })
+function documentTitle(type: string) { return type === 'waiver' ? 'Paper Liability Waiver' : type === 'contract' ? 'Signed Team Contract' : 'Compliance Document' }
+watch(() => form.document_type, type => {
+  form.title = documentTitle(type)
+  if (type === 'waiver' && form.entity_type === 'team') form.entity_type = 'participant'
+  if (type === 'contract' && teamScoped.value) form.entity_type = 'team'
+}, { flush: 'sync' })
+watch(() => form.entity_type, () => { form.entity_id = teamScoped.value && form.entity_type === 'team' ? selectedTeam.value?.id || '' : '' }, { flush: 'sync' })
 const participants = computed(() => teams.value.flatMap(team => (team.participants || []).map((participant: any) => ({ ...participant, teamName: team.name }))))
 const subjectOptions = computed(() => form.entity_type === 'user' ? users.value.map(user => ({ id: user.id, label: `${user.full_name || user.email} — ${user.email}` })) : form.entity_type === 'team' ? teams.value.map(team => ({ id: team.id, label: team.name })) : participants.value.map(participant => ({ id: participant.id, label: `${participant.full_name} — ${participant.teamName}` })))
 const filtered = computed(() => records.value.filter(record => {
@@ -95,11 +111,35 @@ const stats = computed(() => [
   { label: 'Missing / pending', value: requirements.value.length + records.value.filter(r => r.status === 'pending').length, color: 'text-amber-600' },
 ])
 
+let requestVersion = 0
 async function fetchRecords() {
+  const version = ++requestVersion
+  const scoped = teamScoped.value
+  const team = route.query.team
   loading.value = true; error.value = ''
-  try { const [docData, userData, teamData] = await Promise.all([$fetch<any>('/api/admin/documents'), $fetch<any>('/api/admin/users', { query: { limit: 1000 } }), $fetch<any>('/api/admin/teams')]); records.value = docData.records || []; requirements.value = docData.requirements || []; users.value = userData.users || []; teams.value = teamData.teams || [] }
-  catch (e: any) { error.value = e?.data?.statusMessage || 'Unable to load compliance records.' }
-  finally { loading.value = false }
+  records.value = []; requirements.value = []; users.value = []; teams.value = []
+  try {
+    const [docData, userData, teamData] = await Promise.all([
+      $fetch<any>('/api/admin/documents', { query: scoped ? { team } : {} }),
+      scoped ? null : $fetch<any>('/api/admin/users', { query: { limit: 1000 } }),
+      scoped ? null : $fetch<any>('/api/admin/teams'),
+    ])
+    if (version !== requestVersion) return
+    if (scoped && docData.team?.id !== team) throw new Error('Unexpected team')
+    records.value = docData.records || []; requirements.value = docData.requirements || []
+    users.value = userData?.users || []; teams.value = scoped ? [docData.team] : teamData?.teams || []
+  }
+  catch (e: any) { if (version === requestVersion) error.value = e?.data?.statusMessage || 'Unable to load compliance records.' }
+  finally { if (version === requestVersion) loading.value = false }
+}
+function openForm(item?: any) {
+  formError.value = ''
+  form.document_type = (item ? item.kind === 'team_contract' : teamScoped.value) ? 'contract' : 'waiver'
+  form.entity_type = item?.entity_type || (teamScoped.value ? 'team' : 'user')
+  form.entity_id = item?.entity_id || selectedTeam.value?.id || ''
+  form.title = documentTitle(form.document_type)
+  form.signer_name = ''; form.signed_at = today; form.expires_at = ''; form.status = 'signed'; form.guardian_relationship = ''; form.notes = ''
+  showForm.value = true
 }
 function subjectName(record: any) { return record.subject?.full_name || record.subject?.name || record.participant_name || record.subject?.email || 'Unknown subject' }
 function dateOnly(value: string) { return value ? new Date(value).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric' }) : '—' }
@@ -109,19 +149,14 @@ async function submitDocument() {
   try {
     const data = new FormData(); Object.entries(form).forEach(([key, value]) => data.append(key, String(value)))
     const file = fileInput.value?.files?.[0]; if (file) data.append('file', file)
-    await $fetch('/api/admin/documents', { method: 'POST', body: data }); showForm.value = false; await fetchRecords()
+    await $fetch('/api/admin/documents', { method: 'POST', body: data, query: teamScoped.value ? { team: route.query.team } : {} }); showForm.value = false; await fetchRecords()
   } catch (e: any) { formError.value = e?.data?.statusMessage || 'Unable to save the document.' }
   finally { saving.value = false }
-}
-function recordRequirement(item: any) {
-  form.document_type = item.kind === 'team_contract' ? 'contract' : 'waiver'
-  form.entity_type = item.entity_type
-  nextTick(() => { form.entity_id = item.entity_id })
-  showForm.value = true
 }
 async function download(record: any) { const id = record.source === 'signature' ? record.provider_envelope_id : record.id; if (!id) return; const data = await $fetch<any>(`/api/admin/documents/${id}/download`); window.open(data.url, '_blank', 'noopener') }
 async function setStatus(record: any, status: string) { if (!confirm(`Mark this document ${status}?`)) return; await $fetch(`/api/admin/documents/${record.id}`, { method: 'PATCH', body: { status } }); await fetchRecords() }
 
+watch(() => route.query.team, () => { showForm.value = false; search.value = ''; typeFilter.value = ''; statusFilter.value = ''; void fetchRecords() }, { flush: 'sync' })
 await fetchRecords()
 </script>
 

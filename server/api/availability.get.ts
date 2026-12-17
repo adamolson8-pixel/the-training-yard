@@ -1,5 +1,5 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
-import { assertWithinBookingHorizon, bookingWindow, displayTime, serviceCapacity, OPENING_HOUR, LAST_START_HOUR, CAGE_CAPACITY, TURF_CAPACITY } from '../utils/booking'
+import { assertWithinBookingHorizon, bookingWindow, displayTime, serviceCapacity, OPENING_HOUR, LAST_START_HOUR, loadDayCapacity } from '../utils/booking'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -12,6 +12,7 @@ export default defineEventHandler(async (event) => {
   const slots = []
 
   try {
+    let hasCapacity: Awaited<ReturnType<typeof loadDayCapacity>> | undefined
     for (let hour = OPENING_HOUR; hour <= LAST_START_HOUR; hour++) {
       const time = `${String(hour).padStart(2, '0')}:00`
       let window
@@ -23,23 +24,11 @@ export default defineEventHandler(async (event) => {
         continue
       }
 
-      const [{ data: bookings, error: bookingError }, { data: blocks, error: blockError }] = await Promise.all([
-        (supabase as any).from('bookings').select('cage_units,turf_units,status,hold_expires_at')
-          .lt('start_at', window.endAt.toISOString()).gt('end_at', window.startAt.toISOString())
-          .in('status', ['pending', 'confirmed']),
-        (supabase as any).from('blocked_times').select('cage_units,turf_units')
-          .lt('start_at', window.endAt.toISOString()).gt('end_at', window.startAt.toISOString()),
-      ])
-      if (bookingError || blockError) throw bookingError || blockError
-      const active = (bookings || []).filter((booking: any) => booking.status === 'confirmed' || !booking.hold_expires_at || new Date(booking.hold_expires_at) > new Date())
-      const usedCages = active.reduce((sum: number, booking: any) => sum + Number(booking.cage_units || 0), 0)
-      const usedTurf = active.reduce((sum: number, booking: any) => sum + Number(booking.turf_units || 0), 0)
-      const blockedCages = (blocks || []).reduce((sum: number, block: any) => sum + Number(block.cage_units || 0), 0)
-      const blockedTurf = (blocks || []).reduce((sum: number, block: any) => sum + Number(block.turf_units || 0), 0)
+      hasCapacity ??= await loadDayCapacity(supabase, date)
       slots.push({
         time: displayTime(time),
         raw_time: `${date}T${time}:00`,
-        available: usedCages + blockedCages + cageUnits <= CAGE_CAPACITY && usedTurf + blockedTurf + turfUnits <= TURF_CAPACITY,
+        available: hasCapacity(window.startAt, window.endAt, cageUnits, turfUnits),
       })
     }
     setHeader(event, 'Cache-Control', 'no-store')

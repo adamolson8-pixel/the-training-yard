@@ -1,20 +1,31 @@
+import { documentTeam } from '../../utils/documentTeam'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAdmin } from '../../utils/auth'
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event)
   const supabase = serverSupabaseServiceRole(event)
-  const [{ data: documents, error: documentError }, { data: signatures, error: signatureError }] = await Promise.all([
-    (supabase as any).from('compliance_documents').select('*').order('created_at', { ascending: false }).limit(1000),
-    (supabase as any).from('waiver_signatures').select('*,waiver_documents(title,version,slug)').order('signed_at', { ascending: false }).limit(1000),
+  const team = await documentTeam(event, supabase)
+  let documentQuery = (supabase as any).from('compliance_documents').select('*')
+  let signatureQuery = (supabase as any).from('waiver_signatures').select('*,waiver_documents(title,version,slug)')
+  let participantQuery = (supabase as any).from('team_participants').select('id,full_name,team_id,guardian_name,guardian_email,waiver_signature_id').eq('status', 'active')
+  if (team) {
+    documentQuery = documentQuery.eq('team_id', team.id)
+    signatureQuery = signatureQuery.eq('team_id', team.id)
+    participantQuery = participantQuery.eq('team_id', team.id)
+  }
+  const [documentResult, signatureResult, profileResult, teamResult, participantResult] = await Promise.all([
+    documentQuery.order('created_at', { ascending: false }).limit(1000),
+    signatureQuery.order('signed_at', { ascending: false }).limit(1000),
+    team ? { data: [], error: null } : (supabase as any).from('profiles').select('id,full_name,email,waiver_signed'),
+    team ? { data: [team], error: null } : (supabase as any).from('teams').select('id,name,organization_name'),
+    participantQuery,
   ])
-  if (documentError || signatureError) throw createError({ statusCode: 500, statusMessage: 'Unable to load compliance records.' })
-
-  const [{ data: profiles }, { data: teams }, { data: participants }] = await Promise.all([
-    (supabase as any).from('profiles').select('id,full_name,email,waiver_signed'),
-    (supabase as any).from('teams').select('id,name,organization_name'),
-    (supabase as any).from('team_participants').select('id,full_name,team_id,guardian_name,guardian_email,waiver_signature_id').eq('status', 'active'),
-  ])
+  if ([documentResult, signatureResult, profileResult, teamResult, participantResult].some(result => result.error)) {
+    throw createError({ statusCode: 500, statusMessage: 'Unable to load compliance records.' })
+  }
+  const documents = documentResult.data || [], signatures = signatureResult.data || []
+  const profiles = profileResult.data || [], teams = teamResult.data || [], participants = participantResult.data || []
   const profileMap = new Map((profiles || []).map((row: any) => [row.id, row]))
   const teamMap = new Map((teams || []).map((row: any) => [row.id, row]))
   const participantMap = new Map((participants || []).map((row: any) => [row.id, row]))
@@ -39,6 +50,7 @@ export default defineEventHandler(async (event) => {
     })),
   ]
   return {
+    ...(team ? { team: { ...team, participants } } : {}),
     requirements,
     records: [
       ...(signatures || []).map((row: any) => ({

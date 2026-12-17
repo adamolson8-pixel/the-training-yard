@@ -1,4 +1,4 @@
-import { addFacilityDays, facilityDateParts, facilityWindow, CAGE_CAPACITY, OPENING_HOUR, TURF_CAPACITY } from './booking'
+import { addFacilityDays, facilityDateParts, facilityWindow, CAGE_CAPACITY, OPENING_HOUR, LAST_START_HOUR, CLOSING_HOUR, TURF_CAPACITY } from './booking'
 import { loadTeamHourlyRates } from './teamRates'
 
 /**
@@ -47,12 +47,9 @@ export async function assertTeamBookingAllowed(supabase: any, userId: string | n
 export const TEAM_BOOKING_HORIZON_DAYS = 14
 /** Whole-hour team sessions. */
 export const TEAM_BOOKING_HOURS = [1, 2, 3]
-/**
- * Teams book as late as they want (Adam, Oct 30, 2026): starts from opening
- * until 11 PM, ending by midnight. Individual bookings keep the 8 AM to 7 PM starts.
- */
-export const TEAM_BOOKING_LAST_START_HOUR = 23
-export const TEAM_BOOKING_LAST_END_HOUR = 24
+/** Teams share the daily facility opening and midnight closing boundary. */
+export const TEAM_BOOKING_LAST_START_HOUR = LAST_START_HOUR
+export const TEAM_BOOKING_LAST_END_HOUR = CLOSING_HOUR
 
 export type TeamBookingOption = 'turf_cage' | 'cages'
 
@@ -92,24 +89,6 @@ export function teamBookingWindow(date: string, time: string, rawHours: unknown,
   if (startMinute !== 0 || (startHour ?? 0) < OPENING_HOUR || (startHour ?? 0) > TEAM_BOOKING_LAST_START_HOUR) throw createError({ statusCode: 400, statusMessage: 'That time is outside team booking hours.' })
   if ((startHour ?? 0) + hours > TEAM_BOOKING_LAST_END_HOUR) throw createError({ statusCode: 400, statusMessage: 'Team sessions must end by midnight.' })
   return { ...window, hours }
-}
-
-/**
- * Whether the facility has the units free for the whole window. Returns only
- * yes/no: who holds the other time is never exposed to the team.
- */
-export async function windowHasCapacity(supabase: any, startAt: Date, endAt: Date, cageUnits: number, turfUnits: number) {
-  const [{ data: bookings, error: bookingError }, { data: blocks, error: blockError }] = await Promise.all([
-    supabase.from('bookings').select('cage_units,turf_units,status,hold_expires_at')
-      .lt('start_at', endAt.toISOString()).gt('end_at', startAt.toISOString()).in('status', ['pending', 'confirmed']),
-    supabase.from('blocked_times').select('cage_units,turf_units')
-      .lt('start_at', endAt.toISOString()).gt('end_at', startAt.toISOString()),
-  ])
-  if (bookingError || blockError) throw bookingError || blockError
-  const active = (bookings || []).filter((b: any) => b.status === 'confirmed' || !b.hold_expires_at || new Date(b.hold_expires_at) > new Date())
-  const sum = (rows: any[], key: string) => rows.reduce((total, row) => total + Number(row[key] || 0), 0)
-  return sum(active, 'cage_units') + sum(blocks || [], 'cage_units') + cageUnits <= CAGE_CAPACITY
-    && sum(active, 'turf_units') + sum(blocks || [], 'turf_units') + turfUnits <= TURF_CAPACITY
 }
 
 /** The team this user manages (owner/coach/manager); 403 otherwise. */

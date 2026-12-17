@@ -1,3 +1,4 @@
+import { participantTitle, participantParagraphs, participantPhotoConsent } from '../../lib/participantWaiver.mjs'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { sendEmail, emailWrapper } from './email'
 
@@ -7,7 +8,7 @@ import { sendEmail, emailWrapper } from './email'
  *
  * The wording here must match what the signing pages show:
  *   - 'release'     = app/components/WaiverText.vue (portal waiver page and membership signup)
- *   - 'participant' = app/pages/team-waiver.vue (team waiver links sent to parents)
+ *   - 'participant' = lib/participantWaiver.mjs (shared team registration and private waiver links)
  * If either page's waiver wording changes, change it here too.
  */
 
@@ -35,14 +36,9 @@ const RELEASE_WAIVER: { title: string; blocks: Block[] } = {
   ],
 }
 
-const PARTICIPANT_WAIVER: { title: string; blocks: Block[] } = {
-  title: 'TRAINING YARD DSM - LIABILITY WAIVER & RELEASE',
-  blocks: [
-    { text: 'I understand that athletic training, batting cages, turf, sports equipment, and related activities involve inherent risks of injury. I voluntarily assume those risks for the participant.' },
-    { text: 'I release and agree not to sue The Training Yard, its owners, staff, agents, and affiliates for claims arising from participation, including claims involving ordinary negligence to the extent permitted by law.' },
-    { text: 'I authorize emergency medical care when reasonably necessary, accept financial responsibility for that care, and agree that the participant will follow facility rules and staff instructions.' },
-    { text: "By signing, I represent that I am the participant's parent or legal guardian or otherwise have legal authority to sign on the participant's behalf." },
-  ],
+const PARTICIPANT_WAIVER = {
+  title: participantTitle,
+  blocks: participantParagraphs.map((text: string): Block => ({ text })),
 }
 
 export interface SignedWaiverCopy {
@@ -173,6 +169,7 @@ export async function buildSignedWaiverPdf(copy: SignedWaiverCopy): Promise<Uint
   rule()
   write('SIGNATURE RECORD', { font: bold, size: 11, gap: 8 })
   write(`Agreement: "${copy.agreementStatement}"`, { size: 10, gap: 10 })
+  if (copy.variant === 'participant') write(participantPhotoConsent, { size: 10, gap: 6 })
   const rows: [string, string][] = [
     ['Participant', copy.participantName],
     ...(copy.participantDob ? [['Participant date of birth', copy.participantDob] as [string, string]] : []),

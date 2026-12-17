@@ -123,6 +123,7 @@ export default defineNuxtConfig({
     // 500 screen. These routes are already SPA-served by the ssr:false rules.
     '/reset-password': { ssr: false },
     '/team-waiver': { ssr: false },
+    '/join-team': { ssr: false },
     '/booking-success': { ssr: false },
     '/team-success': { ssr: false },
     '/admin/bookings': { ssr: false },
@@ -170,6 +171,7 @@ export default defineNuxtConfig({
         '/confirm', '/confirm/**',
         '/reset-password', '/reset-password/**',
         '/team-waiver', '/team-waiver/**',
+        '/join-team', '/join-team/**',
         '/privacy', '/privacy/**',
         '/terms', '/terms/**',
         '/sitemap.xml', '/llms.txt', '/robots.txt',
