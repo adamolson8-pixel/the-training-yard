@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createJiti } from 'jiti'
-import { FACILITY_START_HOURS, facilityInstant } from '../lib/facilityTime.mjs'
+import { FACILITY_START_HOURS, facilityInstant, OPENING_TIME, CLOSING_TIME, PUBLIC_HOURS } from '../lib/facilityTime.mjs'
 
 const jiti = createJiti(import.meta.url)
 const { bookingWindow, loadDayCapacity } = jiti('../server/utils/booking.ts')
@@ -10,6 +10,9 @@ const { ALL_SLOTS } = jiti('../app/utils/timeSlots.ts')
 globalThis.createError = options => new Error(options.statusMessage)
 
 test('twenty daily starts, Central time, including daylight saving transition days', () => {
+  assert.equal(OPENING_TIME, '04:00')
+  assert.equal(CLOSING_TIME, '00:00')
+  assert.equal(PUBLIC_HOURS, 'Open daily from 4 a.m. to midnight')
   assert.equal(FACILITY_START_HOURS.length, 20)
   assert.equal(ALL_SLOTS.length, 20)
   assert.equal(ALL_SLOTS[0], '4:00 AM')

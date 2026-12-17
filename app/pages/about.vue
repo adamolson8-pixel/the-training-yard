@@ -119,7 +119,7 @@
               </div>
               <div class="flex items-start gap-3">
                 <svg class="w-5 h-5 text-primary mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                <div><div class="text-white font-semibold text-sm">Hours</div><div class="text-gray-400 text-sm">Mon–Fri 6am–10pm · Sat–Sun 8am–8pm</div></div>
+                <div><div class="text-white font-semibold text-sm">Hours</div><div class="text-gray-400 text-sm">{{ PUBLIC_HOURS }}</div></div>
               </div>
             </div>
           </div>
@@ -156,6 +156,8 @@
 </template>
 
 <script setup lang="ts">
+import { PUBLIC_HOURS } from '~~/lib/facilityTime.mjs'
+
 useHead({
   title: 'About & Contact | The Training Yard | Des Moines, IA',
   meta: [

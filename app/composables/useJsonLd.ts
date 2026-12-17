@@ -1,3 +1,5 @@
+import { OPENING_TIME, CLOSING_TIME } from '~~/lib/facilityTime.mjs'
+
 export function useJsonLd(schema: Record<string, any> | Record<string, any>[]) {
   const schemaArray = Array.isArray(schema) ? schema : [schema]
 
@@ -38,15 +40,9 @@ export function getLocalBusinessSchema() {
     openingHoursSpecification: [
       {
         '@type': 'OpeningHoursSpecification',
-        dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-        opens: '06:00',
-        closes: '22:00',
-      },
-      {
-        '@type': 'OpeningHoursSpecification',
-        dayOfWeek: ['Saturday', 'Sunday'],
-        opens: '08:00',
-        closes: '20:00',
+        dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+        opens: OPENING_TIME,
+        closes: CLOSING_TIME,
       },
     ],
     image: 'https://trainingyarddsm.com/images/Training_Yard_Facility_homepage.jpg',

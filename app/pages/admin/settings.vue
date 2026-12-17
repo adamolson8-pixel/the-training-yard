@@ -101,6 +101,8 @@
 </template>
 
 <script setup lang="ts">
+import { OPENING_TIME, CLOSING_TIME } from '~~/lib/facilityTime.mjs'
+
 definePageMeta({ layout: 'admin', middleware: ['admin'] })
 useHead({ title: 'Settings — Admin' })
 
@@ -116,7 +118,7 @@ const days = [
 ]
 
 const hours = reactive<Record<string, { open: boolean; start: string; end: string }>>(
-  Object.fromEntries(days.map(({ key }) => [key, { open: true, start: '04:00', end: '00:00' }])),
+  Object.fromEntries(days.map(({ key }) => [key, { open: true, start: OPENING_TIME, end: CLOSING_TIME }])),
 )
 const hoursSaved = ref(false)
 const isSavingHours = ref(false)

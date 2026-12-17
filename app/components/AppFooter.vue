@@ -73,7 +73,7 @@
               <svg class="w-4 h-4 text-primary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <span>Mon–Fri 6am–10pm<br />Sat–Sun 8am–8pm</span>
+              <span>{{ PUBLIC_HOURS }}</span>
             </div>
           </div>
         </div>
@@ -95,6 +95,8 @@
 </template>
 
 <script setup lang="ts">
+import { PUBLIC_HOURS } from '~~/lib/facilityTime.mjs'
+
 const quickLinks = [
   { label: 'Home', to: '/' },
   { label: 'The Facility', to: '/facility' },
