@@ -21,10 +21,9 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ team: { name: string; rosterToken: string }; dark?: boolean }>()
+const props = defineProps<{ team: { name: string; rosterPath: string }; dark?: boolean }>()
 const origin = useRequestURL().origin
-// A fragment keeps the reusable invite out of request URLs and referrers.
-const link = computed(() => `${origin}/join-team#${props.team.rosterToken}`)
+const link = computed(() => `${origin}${props.team.rosterPath}`)
 const title = computed(() => `Join the ${props.team.name} roster at The Training Yard`)
 const message = computed(() => `Please join the ${props.team.name} roster and sign the Training Yard waiver. A parent or legal guardian must sign for anyone under 18.`)
 const mailLink = computed(() => `mailto:?subject=${encodeURIComponent(title.value)}&body=${encodeURIComponent(message.value + '\n\n' + link.value)}`)

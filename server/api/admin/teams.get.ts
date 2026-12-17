@@ -1,4 +1,4 @@
-import { teamRosterToken } from '../../utils/teamRegistration'
+import { rosterPaths } from '../../utils/rosterLinks'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAdmin } from '../../utils/auth'
 import { normalizeCode } from '../../utils/teamMembership'
@@ -12,7 +12,8 @@ export default defineEventHandler(async (event) => {
   const ids = (teams || []).map((team: any) => team.id)
   if (!ids.length) return { teams: [] }
   const now = new Date().toISOString()
-  const [{ data: members }, { data: participants }, { data: packages }, { data: bookings }, { data: blocks }, { data: payments }, { data: codeMembers }] = await Promise.all([
+  const [links, { data: members }, { data: participants }, { data: packages }, { data: bookings }, { data: blocks }, { data: payments }, { data: codeMembers }] = await Promise.all([
+    rosterPaths(supabase, ids),
     (supabase as any).from('team_members').select('*').in('team_id', ids).neq('status', 'removed'),
     (supabase as any).from('team_participants').select('*,waiver_signatures!team_participants_waiver_signature_id_fkey(expires_at,revoked_at)').in('team_id', ids).eq('status', 'active'),
     (supabase as any).from('team_packages').select('*').in('team_id', ids).in('status', ['active', 'pending']),
@@ -26,7 +27,7 @@ export default defineEventHandler(async (event) => {
   return {
     teams: (teams || []).map((team: any) => ({
       ...team,
-      rosterToken: teamRosterToken(team.id),
+      rosterPath: links.get(team.id),
       members: (members || []).filter((row: any) => row.team_id === team.id),
       participants: (participants || []).filter((row: any) => row.team_id === team.id),
       packages: (packages || []).filter((row: any) => row.team_id === team.id),

@@ -1,3 +1,4 @@
+import { ROSTER_LINK_PREFIX } from '../../utils/rosterLinks'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAdmin } from '../../utils/auth'
 
@@ -8,8 +9,12 @@ export default defineEventHandler(async (event) => {
 
   const { key, value } = body
 
-  if (!key || value === undefined) {
+  if (typeof key !== 'string' || !key || value === undefined) {
     throw createError({ statusCode: 400, statusMessage: 'Key and value are required' })
+  }
+
+  if (key.toLowerCase().startsWith(ROSTER_LINK_PREFIX)) {
+    throw createError({ statusCode: 403, statusMessage: 'Roster links are reserved during team creation.' })
   }
 
   const { data, error } = await (supabase as any)

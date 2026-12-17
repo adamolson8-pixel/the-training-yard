@@ -1,3 +1,4 @@
+import { reserveRosterLink } from '../../utils/rosterLinks'
 import Stripe from 'stripe'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAuth } from '../../utils/auth'
@@ -33,6 +34,9 @@ export default defineEventHandler(async (event) => {
       team_id: team.id, user_id: user.id, email: user.email, full_name: (user as any).user_metadata?.full_name || null, role: 'owner', status: 'active',
     })
     if (memberError) throw createError({ statusCode: 500, statusMessage: 'Unable to create team ownership.' })
+    await reserveRosterLink(supabase, { id: team.id, name: teamName }, false).catch(() => {
+      console.warn('[team checkout] Short roster link unavailable, using the signed link', team.id)
+    })
   }
 
   const config = useRuntimeConfig()

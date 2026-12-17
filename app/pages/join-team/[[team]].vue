@@ -19,19 +19,22 @@
       <template v-else-if="details">
         <h1 class="text-2xl sm:text-3xl font-bold text-white">Join {{ details.teamName }}</h1>
         <p class="text-gray-400 mt-2">Add your player and sign their waiver. No account or payment needed.</p>
+        <p v-if="details.readOnly" role="status" class="mt-4 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">
+          You’re previewing this page as another account. Exit View as to register a player. Families can use the shared link normally.
+        </p>
         <ol class="flex gap-3 mt-6 mb-7 text-sm" aria-label="Registration progress">
           <li :aria-current="step === 'details' ? 'step' : undefined" class="flex-1 rounded-lg border px-3 py-2" :class="step === 'details' ? 'border-amber-400/60 text-amber-300 bg-amber-400/5' : 'border-white/10 text-gray-400'">1. Player details</li>
           <li :aria-current="step === 'verify' ? 'step' : undefined" class="flex-1 rounded-lg border px-3 py-2" :class="step === 'verify' ? 'border-amber-400/60 text-amber-300 bg-amber-400/5' : 'border-white/10 text-gray-400'">2. Verify & sign</li>
         </ol>
         <form v-if="step === 'details'" class="space-y-5" @submit.prevent="requestCode">
-          <fieldset :disabled="busy" class="space-y-5 min-w-0">
+          <fieldset :disabled="busy || details.readOnly" class="space-y-5 min-w-0">
             <div><label for="player-name" class="form-label">Player’s full legal name</label><input id="player-name" v-model="form.playerName" required maxlength="120" autocomplete="section-player name" class="form-input"></div>
             <div><label for="birth-date" class="form-label">Player’s date of birth</label><input id="birth-date" v-model="form.dateOfBirth" required type="date" :max="details.today" autocomplete="section-player bday" class="form-input" aria-describedby="birth-help"><p id="birth-help" class="text-gray-400 text-xs mt-2">Players under 18 need a parent or legal guardian to sign.</p></div>
             <div><label for="signing-as" class="form-label">I am signing as</label><select id="signing-as" v-model="form.relationship" required class="form-input"><option value="parent">Parent or legal guardian</option><option value="self" :disabled="isMinor">Adult player (18 or older)</option></select></div>
             <div><label for="signer-email" class="form-label">Adult signer’s email</label><input id="signer-email" v-model="form.email" required type="email" maxlength="254" autocomplete="email" inputmode="email" class="form-input" aria-describedby="email-help"><p id="email-help" class="text-gray-400 text-xs mt-2">We’ll send a code here. If your coach already added you, use the email they have on file.</p></div>
           </fieldset>
           <p v-if="error" class="text-red-300 text-sm" role="alert">{{ error }}</p>
-          <button :disabled="busy" class="btn-primary w-full disabled:opacity-60">{{ busy ? 'Sending code…' : 'Email verification code' }}</button>
+          <button :disabled="busy || details.readOnly" class="btn-primary w-full disabled:opacity-60">{{ busy ? 'Sending code…' : 'Email verification code' }}</button>
         </form>
         <form v-else class="space-y-5" @submit.prevent="join">
           <div class="rounded-xl border border-white/10 bg-black/20 p-4">
@@ -49,7 +52,7 @@
           <label class="flex items-start gap-3 text-sm text-gray-300"><input v-model="liabilityAccepted" required type="checkbox" class="mt-1 accent-amber-500 h-4 w-4 shrink-0"><span>{{ participantAcceptance }}</span></label>
           <label class="flex items-start gap-3 text-sm text-gray-300"><input v-model="photoConsent" type="checkbox" class="mt-1 accent-amber-500 h-4 w-4 shrink-0"><span>{{ participantPhotoConsent }}</span></label>
           <p v-if="error" class="text-red-300 text-sm" role="alert">{{ error }}</p>
-          <button :disabled="busy" class="btn-primary w-full disabled:opacity-60">{{ busy ? 'Recording registration…' : 'Sign waiver & join team' }}</button>
+          <button :disabled="busy || details.readOnly" class="btn-primary w-full disabled:opacity-60">{{ busy ? 'Recording registration…' : 'Sign waiver & join team' }}</button>
         </form>
       </template>
     </div>
@@ -61,16 +64,17 @@ import { participantAcceptance, participantPhotoConsent } from '~~/lib/participa
 
 useHead({ title: 'Join Your Team | The Training Yard', meta: [{ name: 'robots', content: 'noindex,nofollow' }, { name: 'referrer', content: 'no-referrer' }] })
 const route = useRoute()
-type Details = { teamName: string; today: string }
+type Details = { teamName: string; today: string; readOnly?: boolean }
 const details = ref<Details | null>(null)
-const token = ref(''), loading = ref(true), loadError = ref(''), error = ref(''), busy = ref(false)
+const invite = ref<{ slug: string } | { token: string }>({ token: '' })
+const loading = ref(true), loadError = ref(''), error = ref(''), busy = ref(false)
 const step = ref<'details' | 'verify'>('details'), completed = ref(false)
 const challenge = ref(''), code = ref(''), signerName = ref(''), liabilityAccepted = ref(false), photoConsent = ref(false), codeNotice = ref('')
 const result = ref({ alreadyCurrent: false, copyEmailed: false })
 const emptyForm = () => ({ playerName: '', dateOfBirth: '', email: '', relationship: 'parent' })
 const form = reactive(emptyForm())
 let generation = 0
-let observedHash: string | null = null
+let observedLink: string | null = null
 const isMinor = computed(() => {
   if (!details.value || !form.dateOfBirth) return false
   const today = details.value.today
@@ -89,33 +93,38 @@ function validateDetails() {
   if (isMinor.value && form.relationship !== 'parent') throw new Error('A parent or legal guardian must sign for a player under 18.')
 }
 async function loadTeam() {
-  if (observedHash === window.location.hash) return
-  observedHash = window.location.hash
+  const slug = typeof route.params.team === 'string' ? route.params.team : ''
+  const hash = window.location.hash.slice(1)
+  const link = slug ? '/' + slug : '#' + hash
+  if (observedLink === link) return
+  observedLink = link
   const current = ++generation
-  token.value = window.location.hash.slice(1)
+  invite.value = slug ? { slug } : { token: hash }
   details.value = null; loadError.value = ''; error.value = ''; loading.value = true; busy.value = false; addAnother()
-  if (!token.value) { loadError.value = 'This link is missing its registration token.'; loading.value = false; return }
+  if (!slug && !hash) { loadError.value = 'This link is missing the team name.'; loading.value = false; return }
   try {
-    const data = await $fetch<Details>('/api/team-registration', { method: 'POST', body: { action: 'details', token: token.value } })
+    const data = await $fetch<Details>('/api/team-registration', slug
+      ? { query: { slug } }
+      : { headers: { 'x-team-invite': hash } })
     if (current === generation) details.value = data
   } catch (e: any) { if (current === generation) loadError.value = message(e) }
   finally { if (current === generation) loading.value = false }
 }
 async function requestCode() {
-  if (busy.value || !details.value) return
+  if (busy.value || !details.value || details.value.readOnly) return
   error.value = ''; codeNotice.value = ''
   try { validateDetails() } catch (e: any) { error.value = e.message; return }
   const current = generation
   busy.value = true
   try {
-    const data = await $fetch<{ challenge: string }>('/api/team-registration', { method: 'POST', body: { action: 'code', token: token.value, ...form } })
+    const data = await $fetch<{ challenge: string }>('/api/team-registration', { method: 'POST', body: { action: 'code', ...invite.value, ...form } })
     if (current !== generation) return
     challenge.value = data.challenge; code.value = ''; step.value = 'verify'; codeNotice.value = 'Code sent. Check your inbox and spam folder.'
   } catch (e: any) { if (current === generation) error.value = message(e) }
   finally { if (current === generation) busy.value = false }
 }
 async function join() {
-  if (busy.value || !details.value) return
+  if (busy.value || !details.value || details.value.readOnly) return
   error.value = ''
   try { validateDetails() } catch (e: any) { error.value = e.message; return }
   if (!challenge.value || !/^\d{8}$/.test(code.value) || !signerName.value.trim() || !liabilityAccepted.value) { error.value = 'Enter your 8-digit code, full legal name, and accept the liability waiver.'; return }
@@ -124,14 +133,14 @@ async function join() {
   const current = generation
   busy.value = true
   try {
-    const data = await $fetch<{ success: boolean; alreadyCurrent: boolean; copyEmailed: boolean }>('/api/team-registration', { method: 'POST', body: { action: 'join', token: token.value, ...form, challenge: challenge.value, code: code.value, signerName: signerName.value, liabilityAccepted: liabilityAccepted.value, photoConsent: photoConsent.value } })
+    const data = await $fetch<{ success: boolean; alreadyCurrent: boolean; copyEmailed: boolean }>('/api/team-registration', { method: 'POST', body: { action: 'join', ...invite.value, ...form, challenge: challenge.value, code: code.value, signerName: signerName.value, liabilityAccepted: liabilityAccepted.value, photoConsent: photoConsent.value } })
     if (current !== generation) return
     if (!data.success) throw new Error('Registration was not confirmed.')
     result.value = { alreadyCurrent: data.alreadyCurrent === true, copyEmailed: data.copyEmailed === true }; completed.value = true
   } catch (e: any) { if (current === generation) error.value = message(e) }
   finally { if (current === generation) busy.value = false }
 }
-watch(() => route.hash, () => { if (import.meta.client) void loadTeam() })
+watch(() => [route.params.team, route.hash], () => { if (import.meta.client) void loadTeam() })
 onMounted(() => { void loadTeam(); window.addEventListener('hashchange', loadTeam) })
 onBeforeUnmount(() => { generation++; window.removeEventListener('hashchange', loadTeam) })
 </script>

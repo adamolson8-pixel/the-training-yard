@@ -1,4 +1,4 @@
-import { teamRosterToken } from '../../utils/teamRegistration'
+import { rosterPaths } from '../../utils/rosterLinks'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAuth } from '../../utils/auth'
 import { stripeClient } from '../../utils/stripeVerify'
@@ -17,7 +17,9 @@ export default defineEventHandler(async (event) => {
   if (error) throw createError({ statusCode: 500, statusMessage: 'Unable to load team access.' })
   const teamIds = (memberships || []).map((row: any) => row.team_id)
   if (!teamIds.length) return { teams: [] }
-  const [{ data: members }, { data: participants }, { data: packages }] = await Promise.all([
+  const managedIds = (memberships || []).filter((m: any) => MANAGER_ROLES.includes(m.role)).map((m: any) => m.team_id)
+  const [links, { data: members }, { data: participants }, { data: packages }] = await Promise.all([
+    rosterPaths(supabase, managedIds),
     (supabase as any).from('team_members').select('id,team_id,email,full_name,role,status,created_at').in('team_id', teamIds).neq('status', 'removed'),
     (supabase as any).from('team_participants').select('id,team_id,full_name,date_of_birth,guardian_name,guardian_email,guardian_relationship,waiver_signature_id,status').in('team_id', teamIds).eq('status', 'active'),
     (supabase as any).from('team_packages').select('id,team_id,package_type,package_name,hours_purchased,hours_remaining,status,expires_at').in('team_id', teamIds).in('status', ['active', 'pending']),
@@ -36,7 +38,7 @@ export default defineEventHandler(async (event) => {
     rates: (memberships || []).some((m: any) => MANAGER_ROLES.includes(m.role)) ? await loadTeamHourlyRates(supabase) : [],
     teams: (memberships || []).map((membership: any) => ({
       ...membership.teams,
-      rosterToken: MANAGER_ROLES.includes(membership.role) ? teamRosterToken(membership.team_id) : null,
+      rosterPath: links.get(membership.team_id) || null,
       currentUserRole: membership.role,
       signup: signups.get(membership.team_id) || null,
       members: (members || []).filter((row: any) => row.team_id === membership.team_id),

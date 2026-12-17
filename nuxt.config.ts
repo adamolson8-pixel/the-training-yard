@@ -124,6 +124,7 @@ export default defineNuxtConfig({
     '/reset-password': { ssr: false },
     '/team-waiver': { ssr: false },
     '/join-team': { ssr: false },
+    '/join-team/**': { ssr: false },
     '/booking-success': { ssr: false },
     '/team-success': { ssr: false },
     '/admin/bookings': { ssr: false },
