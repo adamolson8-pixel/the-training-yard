@@ -1,3 +1,4 @@
+import { teamRosterToken } from '../../utils/teamRegistration'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAuth } from '../../utils/auth'
 import { stripeClient } from '../../utils/stripeVerify'
@@ -8,6 +9,7 @@ const MANAGER_ROLES = ['owner', 'coach', 'manager']
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
+  setHeader(event, 'Cache-Control', 'private, no-store')
   const supabase = serverSupabaseServiceRole(event)
   const { data: memberships, error } = await (supabase as any).from('team_members')
     .select('team_id,role,teams(id,name,organization_name,sport,age_group,membership_code,membership_code_plan,membership_includes_turf,membership_discount_ends_on)')
@@ -34,6 +36,7 @@ export default defineEventHandler(async (event) => {
     rates: (memberships || []).some((m: any) => MANAGER_ROLES.includes(m.role)) ? await loadTeamHourlyRates(supabase) : [],
     teams: (memberships || []).map((membership: any) => ({
       ...membership.teams,
+      rosterToken: MANAGER_ROLES.includes(membership.role) ? teamRosterToken(membership.team_id) : null,
       currentUserRole: membership.role,
       signup: signups.get(membership.team_id) || null,
       members: (members || []).filter((row: any) => row.team_id === membership.team_id),

@@ -1,6 +1,9 @@
 import { getServiceById } from '../../app/utils/services'
 import {
   DATE_PATTERN,
+  OPENING_HOUR,
+  LAST_START_HOUR,
+  CLOSING_HOUR,
   FACILITY_TIME_ZONE,
   addFacilityDays as addFacilityDaysRaw,
   facilityInstant,
@@ -8,9 +11,7 @@ import {
 } from '../../lib/facilityTime.mjs'
 import { blockCapacity as blockCapacityRaw, FACILITY_CAPACITY } from '../../lib/facilityResources.mjs'
 
-export { FACILITY_TIME_ZONE }
-export const OPENING_HOUR = 8
-export const LAST_START_HOUR = 19
+export { FACILITY_TIME_ZONE, OPENING_HOUR, LAST_START_HOUR, CLOSING_HOUR }
 
 // Facility layout: the building (60'x100') is half turf, half batting cages.
 // ONE turf field (60'x50') + FOUR cages. There is no second turf half.
@@ -61,6 +62,39 @@ export function facilityWindow(date: string, time: string, durationMinutes: numb
   return { startAt, endAt, normalizedTime }
 }
 
+/**
+ * Fetch only capacity data, once per calendar request. Overlap is half-open so
+ * a reservation ending at 11 PM leaves the 11 PM slot free. Checkout still
+ * checks capacity atomically via create_booking_hold.
+ */
+export async function loadDayCapacity(supabase: any, date: string) {
+  const from = facilityInstant(date, String(OPENING_HOUR).padStart(2, '0') + ':00').toISOString()
+  const to = facilityInstant(addFacilityDays(date, 1), '00:00').toISOString()
+  const fields = 'start_at,end_at,cage_units,turf_units'
+  const [bookings, blocks] = await Promise.all([
+    supabase.from('bookings').select(fields + ',status,hold_expires_at', { count: 'exact' })
+      .lt('start_at', to).gt('end_at', from).in('status', ['pending', 'confirmed']),
+    supabase.from('blocked_times').select(fields, { count: 'exact' }).lt('start_at', to).gt('end_at', from),
+  ])
+  for (const result of [bookings, blocks]) {
+    if (result.error || !result.data || result.count > result.data.length) throw new Error('Incomplete calendar data.')
+  }
+  const active = bookings.data.filter((b: any) => b.status === 'confirmed' || !b.hold_expires_at || Date.parse(b.hold_expires_at) > Date.now())
+  const occupied = [...active, ...blocks.data].map(row => ({
+    start: Date.parse(row.start_at), end: Date.parse(row.end_at),
+    cages: Number(row.cage_units || 0), turf: Number(row.turf_units || 0),
+  }))
+  return (startAt: Date, endAt: Date, cageUnits: number, turfUnits: number) => {
+    for (const row of occupied) {
+      if (row.start < endAt.getTime() && row.end > startAt.getTime()) {
+        cageUnits += row.cages
+        turfUnits += row.turf
+      }
+    }
+    return cageUnits <= CAGE_CAPACITY && turfUnits <= TURF_CAPACITY
+  }
+}
+
 /** How far ahead customers (members or not) can book online. Team hour redemptions are exempt. */
 export const BOOKING_HORIZON_DAYS = 7
 
@@ -82,6 +116,9 @@ export function bookingWindow(date: string, time: string, durationMinutes: numbe
   }
   if (hour < OPENING_HOUR || hour > LAST_START_HOUR || minute !== 0) {
     throw createError({ statusCode: 400, statusMessage: 'That time is outside online booking hours.' })
+  }
+  if (window.endAt > facilityInstant(addFacilityDays(date, 1), '00:00')) {
+    throw createError({ statusCode: 400, statusMessage: 'Online sessions must end by midnight.' })
   }
   return window
 }

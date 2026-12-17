@@ -1,3 +1,4 @@
+import { documentTeam } from '../../utils/documentTeam'
 import { randomUUID } from 'node:crypto'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAdmin } from '../../utils/auth'
@@ -33,6 +34,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = serverSupabaseServiceRole(event)
+  const team = await documentTeam(event, supabase)
+  if (team && (entityType === 'user' || (entityType === 'team' && entityId !== team.id))) {
+    throw createError({ statusCode: 400, statusMessage: 'Choose a subject from this team.' })
+  }
   const documentId = randomUUID()
   const safeName = String(upload?.filename || 'document').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-120)
   const storagePath = upload ? `${entityType}/${entityId}/${documentId}-${safeName}` : null
@@ -41,7 +46,10 @@ export default defineEventHandler(async (event) => {
   let participant: any = null
   let profile: any = null
   if (entityType === 'participant') {
-    const result = await (supabase as any).from('team_participants').select('*').eq('id', entityId).maybeSingle()
+    let participantQuery = (supabase as any).from('team_participants').select('*').eq('id', entityId)
+    if (team) participantQuery = participantQuery.eq('team_id', team.id).eq('status', 'active')
+    const result = await participantQuery.maybeSingle()
+    if (result.error) throw createError({ statusCode: 500, statusMessage: 'Unable to load participant.' })
     participant = result.data
     if (!participant) throw createError({ statusCode: 404, statusMessage: 'Participant not found.' })
     entityFields.team_id = participant.team_id

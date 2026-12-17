@@ -1,9 +1,11 @@
+import { teamRosterToken } from '../../utils/teamRegistration'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAdmin } from '../../utils/auth'
 import { normalizeCode } from '../../utils/teamMembership'
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event)
+  setHeader(event, 'Cache-Control', 'private, no-store')
   const supabase = serverSupabaseServiceRole(event)
   const { data: teams, error } = await (supabase as any).from('teams').select('*').order('created_at', { ascending: false })
   if (error) throw createError({ statusCode: 500, statusMessage: 'Unable to load teams.' })
@@ -24,6 +26,7 @@ export default defineEventHandler(async (event) => {
   return {
     teams: (teams || []).map((team: any) => ({
       ...team,
+      rosterToken: teamRosterToken(team.id),
       members: (members || []).filter((row: any) => row.team_id === team.id),
       participants: (participants || []).filter((row: any) => row.team_id === team.id),
       packages: (packages || []).filter((row: any) => row.team_id === team.id),

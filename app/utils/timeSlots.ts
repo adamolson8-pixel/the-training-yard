@@ -1,3 +1,5 @@
+import { FACILITY_START_HOURS } from '../../lib/facilityTime.mjs'
+
 // Days open: Monday (1) through Sunday (0). Open 7 days a week.
 export const DAYS_OPEN = [0, 1, 2, 3, 4, 5, 6]
 
@@ -8,19 +10,8 @@ export function isOpenDay(date: Date): boolean {
   return DAYS_OPEN.includes(date.getDay())
 }
 
-/**
- * All time slots from 8 AM through 7 PM (last slot starts at 7 PM).
- */
-export const ALL_SLOTS: string[] = (() => {
-  const slots: string[] = []
-  for (let hour = 8; hour <= 19; hour++) {
-    const h = hour > 12 ? hour - 12 : hour
-    const ampm = hour >= 12 ? 'PM' : 'AM'
-    const label = `${h}:00 ${ampm}`
-    slots.push(label)
-  }
-  return slots
-})()
+/** All hourly starts from facility opening through the last hour before midnight. */
+export const ALL_SLOTS: string[] = FACILITY_START_HOURS.map(hour => `${hour % 12 || 12}:00 ${hour >= 12 ? 'PM' : 'AM'}`)
 
 /**
  * Returns available time slots for a given date.

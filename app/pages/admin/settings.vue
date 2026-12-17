@@ -8,7 +8,7 @@
     <!-- Operating Hours -->
     <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-6 mb-6">
       <h2 class="font-bold text-gray-800 mb-1">Operating Hours</h2>
-      <p class="text-gray-400 text-xs mb-5">These hours control which time slots appear in the booking wizard.</p>
+      <p class="text-gray-400 text-xs mb-5">Online sessions run daily from 4 a.m. to midnight Central. Use Block Time to close specific dates or times.</p>
       <div class="space-y-3">
         <div v-for="day in days" :key="day.key" class="flex items-center gap-4">
           <div class="w-24 text-sm font-medium text-gray-700">{{ day.label }}</div>
@@ -115,15 +115,9 @@ const days = [
   { key: 'sun', label: 'Sunday' },
 ]
 
-const hours = reactive<Record<string, { open: boolean; start: string; end: string }>>({
-  mon: { open: true, start: '06:00', end: '22:00' },
-  tue: { open: true, start: '06:00', end: '22:00' },
-  wed: { open: true, start: '06:00', end: '22:00' },
-  thu: { open: true, start: '06:00', end: '22:00' },
-  fri: { open: true, start: '06:00', end: '22:00' },
-  sat: { open: true, start: '07:00', end: '20:00' },
-  sun: { open: false, start: '09:00', end: '17:00' },
-})
+const hours = reactive<Record<string, { open: boolean; start: string; end: string }>>(
+  Object.fromEntries(days.map(({ key }) => [key, { open: true, start: '04:00', end: '00:00' }])),
+)
 const hoursSaved = ref(false)
 const isSavingHours = ref(false)
 async function saveHours() {

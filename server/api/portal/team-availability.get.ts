@@ -1,7 +1,7 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAuth } from '../../utils/auth'
-import { addFacilityDays, displayTime, facilityDateParts, OPENING_HOUR } from '../../utils/booking'
-import { loadTeamHourlyRates, requireTeamManager, teamBookingUnits, teamBookingWindow, windowHasCapacity, TEAM_BOOKING_HORIZON_DAYS, TEAM_BOOKING_HOURS, TEAM_BOOKING_LAST_START_HOUR } from '../../utils/teamBooking'
+import { addFacilityDays, displayTime, facilityDateParts, OPENING_HOUR, loadDayCapacity } from '../../utils/booking'
+import { loadTeamHourlyRates, requireTeamManager, teamBookingUnits, teamBookingWindow, TEAM_BOOKING_HORIZON_DAYS, TEAM_BOOKING_HOURS, TEAM_BOOKING_LAST_START_HOUR } from '../../utils/teamBooking'
 
 /**
  * Open start times for a team booking (option + cages + hours) on one date.
@@ -20,6 +20,7 @@ export default defineEventHandler(async (event) => {
   const units = teamBookingUnits(String(query.option || ''), query.cages, await loadTeamHourlyRates(supabase))
   const slots: { time: string; available: boolean }[] = []
   try {
+    let hasCapacity: Awaited<ReturnType<typeof loadDayCapacity>> | undefined
     for (let hour = OPENING_HOUR; hour <= TEAM_BOOKING_LAST_START_HOUR; hour++) {
       const time = `${String(hour).padStart(2, '0')}:00`
       let window
@@ -29,7 +30,8 @@ export default defineEventHandler(async (event) => {
         slots.push({ time: displayTime(time), available: false })
         continue
       }
-      slots.push({ time: displayTime(time), available: await windowHasCapacity(supabase, window.startAt, window.endAt, units.cageUnits, units.turfUnits) })
+      hasCapacity ??= await loadDayCapacity(supabase, date)
+      slots.push({ time: displayTime(time), available: hasCapacity(window.startAt, window.endAt, units.cageUnits, units.turfUnits) })
     }
   } catch (error) {
     console.error('[team-availability] Failed closed:', error)

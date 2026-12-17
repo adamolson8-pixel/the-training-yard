@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
       <div>
         <h1 class="text-2xl font-bold text-gray-900">Facility Schedule</h1>
-        <p class="text-sm text-gray-500 mt-1">Bookings, blocks, and remaining capacity in Central Time.</p>
+        <p class="text-sm text-gray-500 mt-1">Bookings, blocks, and remaining capacity from 4 a.m. to midnight Central.</p>
       </div>
       <div class="flex gap-2">
         <NuxtLink to="/admin/blocks" class="px-4 py-2 rounded-xl border border-gray-300 bg-white text-sm font-bold text-gray-700">Block Time</NuxtLink>
@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import { FACILITY_START_HOURS } from '~~/lib/facilityTime.mjs'
 import { SERVICES } from '~/utils/services'
 import { FACILITY_CAPACITY, resourceLabel } from '~~/lib/facilityResources.mjs'
 
@@ -129,7 +130,7 @@ const loadError = ref('')
 const calendar = reactive<{ bookings: any[]; blocks: any[] }>({ bookings: [], blocks: [] })
 const users = ref<any[]>([])
 const teams = ref<any[]>([])
-const hours = Array.from({ length: 12 }, (_, index) => index + 8)
+const hours = FACILITY_START_HOURS
 const centralParts = (date: Date) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date).map(part => [part.type, part.value]))
 const todayParts = centralParts(new Date())
 const todayKey = `${todayParts.year}-${todayParts.month}-${todayParts.day}`
