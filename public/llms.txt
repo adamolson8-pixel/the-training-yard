@@ -1,6 +1,6 @@
 # The Training Yard — llms.txt
 # https://trainingyarddsm.com
-# Last updated: 2026-08-10
+# Last updated: 2026-12-17
 
 ## Business Information
 - **Name:** The Training Yard
@@ -9,7 +9,7 @@
 - **Phone:** 515.441.0528
 - **Email:** info@trainingyarddsm.com
 - **Website:** https://trainingyarddsm.com
-- **Hours:** Monday–Friday 6:00 AM – 10:00 PM, Saturday–Sunday 8:00 AM – 8:00 PM
+- **Hours:** Open daily from 4 a.m. to midnight Central Time
 
 ## Facility Specifications
 - **Total Area:** 6,000 square feet (60 feet wide × 100 feet long)
