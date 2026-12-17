@@ -12,6 +12,14 @@
       <NuxtLink v-if="selectedTeam" :to="{ path: '/admin/teams', query: { open: selectedTeam.id } }" class="text-sm font-bold text-blue-700 underline">Return to {{ selectedTeam.name }}</NuxtLink>
     </div>
 
+    <TeamDocumentReview v-if="review && reviewTeam" :team="reviewTeam" :record="review" @original="download(review)" @close="review = null" @saved="review = null; fetchRecords()" />
+    <div v-if="pendingCount" class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+      <div><h2 class="font-bold text-amber-900">{{ pendingCount }} {{ pendingCount === 1 ? 'upload needs' : 'uploads need' }} review</h2>
+        <p class="text-sm text-amber-800">Open the original and check the transcript. Pending files do not clear a waiver or contract.</p>
+      </div>
+      <button class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-amber-900" @click="review = pendingUploads[0]">Review next upload</button>
+    </div>
+
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
       <div v-for="stat in stats" :key="stat.label" class="bg-white border border-gray-200 rounded-xl p-4"><div class="text-xs uppercase font-bold text-gray-400">{{ stat.label }}</div><div class="text-2xl font-bold" :class="stat.color">{{ stat.value }}</div></div>
     </div>
@@ -41,10 +49,11 @@
             <td class="td"><div class="font-semibold text-gray-800">{{ subjectName(record) }}</div><div class="text-xs text-gray-400">{{ record.entity_type || (record.participant_id ? 'participant' : record.team_id ? 'team' : 'account') }}</div></td>
             <td class="td"><div class="font-semibold text-gray-800">{{ record.title }}</div><div class="text-xs text-gray-400">{{ record.document_type }}<span v-if="record.document_version"> · version {{ record.document_version }}</span></div></td>
             <td class="td text-gray-600">{{ record.signer_name || '—' }}</td>
-            <td class="td text-gray-600">{{ dateOnly(record.signed_at || record.created_at) }}</td>
+            <td class="td text-gray-600">{{ dateOnly(record.signed_at) }}</td>
             <td class="td" :class="record.status === 'expired' ? 'text-red-600 font-bold' : 'text-gray-600'">{{ record.expires_at ? dateOnly(record.expires_at) : 'No expiry' }}</td>
             <td class="td"><span class="px-2 py-1 rounded-full text-xs font-bold capitalize" :class="statusClass(record.status)">{{ record.status }}</span></td>
             <td class="td text-right whitespace-nowrap">
+              <button v-if="record.intake_id" class="action" @click="review = record">{{ record.status === 'pending' ? 'Review' : 'Transcript' }}</button>
               <button v-if="record.has_file || (record.source === 'signature' && record.provider_envelope_id)" class="action" @click="download(record)">Download</button>
               <button v-if="record.source === 'upload' && record.status !== 'revoked'" class="action text-red-600" @click="setStatus(record, 'revoked')">Revoke</button>
             </td>
@@ -84,6 +93,10 @@ useHead({ title: 'Documents & Compliance — Admin' })
 const route = useRoute()
 const teamScoped = computed(() => route.query.team !== undefined)
 const records = ref<any[]>([]), requirements = ref<any[]>([]), users = ref<any[]>([]), teams = ref<any[]>([])
+const review = ref<any>(null)
+const reviewTeam = computed(() => teams.value.find(t => t.id === review.value?.team_id))
+const pendingUploads = computed(() => records.value.filter(r => r.status === 'pending' && r.intake_id))
+const pendingCount = computed(() => pendingUploads.value.length)
 const selectedTeam = computed(() => teamScoped.value ? teams.value[0] : null)
 const loading = ref(false), error = ref(''), search = ref(''), typeFilter = ref(''), statusFilter = ref('')
 const showForm = ref(false), saving = ref(false), formError = ref('')
@@ -101,7 +114,7 @@ watch(() => form.entity_type, () => { form.entity_id = teamScoped.value && form.
 const participants = computed(() => teams.value.flatMap(team => (team.participants || []).map((participant: any) => ({ ...participant, teamName: team.name }))))
 const subjectOptions = computed(() => form.entity_type === 'user' ? users.value.map(user => ({ id: user.id, label: `${user.full_name || user.email} — ${user.email}` })) : form.entity_type === 'team' ? teams.value.map(team => ({ id: team.id, label: team.name })) : participants.value.map(participant => ({ id: participant.id, label: `${participant.full_name} — ${participant.teamName}` })))
 const filtered = computed(() => records.value.filter(record => {
-  const haystack = `${subjectName(record)} ${record.title} ${record.signer_name || ''}`.toLowerCase()
+  const haystack = `${record.original_filename || ''} ${subjectName(record)} ${record.title} ${record.signer_name || ''}`.toLowerCase()
   return (!search.value || haystack.includes(search.value.toLowerCase())) && (!typeFilter.value || record.document_type === typeFilter.value) && (!statusFilter.value || record.status === statusFilter.value)
 }))
 const stats = computed(() => [
@@ -116,7 +129,7 @@ async function fetchRecords() {
   const version = ++requestVersion
   const scoped = teamScoped.value
   const team = route.query.team
-  loading.value = true; error.value = ''
+  review.value = null; loading.value = true; error.value = ''
   records.value = []; requirements.value = []; users.value = []; teams.value = []
   try {
     const [docData, userData, teamData] = await Promise.all([
@@ -153,9 +166,10 @@ async function submitDocument() {
   } catch (e: any) { formError.value = e?.data?.statusMessage || 'Unable to save the document.' }
   finally { saving.value = false }
 }
-async function download(record: any) { const id = record.source === 'signature' ? record.provider_envelope_id : record.id; if (!id) return; const data = await $fetch<any>(`/api/admin/documents/${id}/download`); window.open(data.url, '_blank', 'noopener') }
-async function setStatus(record: any, status: string) { if (!confirm(`Mark this document ${status}?`)) return; await $fetch(`/api/admin/documents/${record.id}`, { method: 'PATCH', body: { status } }); await fetchRecords() }
+async function download(record: any) { const id = record.source === 'signature' ? record.provider_envelope_id : record.id; if (!id) return; const data = await $fetch<any>(`/api/admin/documents/${id}/download`, { query: teamScoped.value ? { team: route.query.team } : {} }); window.open(data.url, '_blank', 'noopener') }
+async function setStatus(record: any, status: string) { if (!confirm(`Mark this document ${status}?`)) return; await $fetch(`/api/admin/documents/${record.id}`, { method: 'PATCH', body: { status }, query: teamScoped.value ? { team: route.query.team } : {} }); await fetchRecords() }
 
+onMounted(() => { if (route.query.review === 'pending' && pendingCount.value) review.value = pendingUploads.value[0] })
 watch(() => route.query.team, () => { showForm.value = false; search.value = ''; typeFilter.value = ''; statusFilter.value = ''; void fetchRecords() }, { flush: 'sync' })
 await fetchRecords()
 </script>

@@ -1,6 +1,10 @@
+import { resolve } from 'node:path'
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   nitro: {
+    // Keep OCR in the admin browser, including the local English language model.
+    publicAssets: [{ dir: resolve('node_modules/@tesseract.js-data/eng/4.0.0_best_int'), baseURL: '/document-ocr' }],
     // Only use the Netlify preset in CI — prevents crash in local dev
     preset: process.env.NETLIFY ? 'netlify' : undefined,
   },
