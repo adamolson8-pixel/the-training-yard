@@ -1,3 +1,4 @@
+import { reserveRosterLink } from '../../utils/rosterLinks'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { requireAdmin } from '../../utils/auth'
 import { recordAdminAction } from '../../utils/adminAudit'
@@ -41,6 +42,9 @@ export default defineEventHandler(async (event) => {
     if (error) throw createError({ statusCode: 500, statusMessage: 'Unable to create the team.' })
     await (supabase as any).from('team_members').insert({
       team_id: team.id, user_id: owner.id, email: owner.email, full_name: owner.full_name, role: 'owner', status: 'active',
+    })
+    await reserveRosterLink(supabase, team, true).catch(() => {
+      console.warn('[admin/teams] Short roster link unavailable, using the signed link', team.id)
     })
     await recordAdminAction(supabase, admin.id, 'team.created', 'team', team.id, { owner_id: ownerId })
     return { success: true, team, ...(notes.length ? { notice: `Team created. ${notes.join(' ')}` } : {}) }

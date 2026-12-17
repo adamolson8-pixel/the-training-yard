@@ -1,3 +1,5 @@
+import { VIEW_AS_COOKIE } from '../utils/auth'
+import { findRosterTeam } from '../utils/rosterLinks'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { facilityDateParts } from '../utils/booking'
 import { sendEmail, emailWrapper } from '../utils/email'
@@ -11,14 +13,21 @@ import {
 
 export default defineEventHandler(async event => {
   setHeader(event, 'Cache-Control', 'no-store')
-  const body = await readBody(event)
-  const teamId = registrationTeam(body?.token)
+  const method = getMethod(event)
+  if (method !== 'GET' && method !== 'POST') throw createError({ statusCode: 405, message: 'Method not allowed.' })
+  const preview = method === 'GET'
+  const body = preview ? getQuery(event) : await readBody(event)
   const supabase = serverSupabaseServiceRole(event) as any
+  const teamId = body?.slug !== undefined
+    ? await findRosterTeam(supabase, body.slug)
+    : registrationTeam(preview ? getHeader(event, 'x-team-invite') : body?.token)
   const { data: team, error } = await supabase.from('teams').select('id,name').eq('id', teamId).maybeSingle()
   if (error) throw createError({ statusCode: 503, message: 'Could not load this team. Please try again.' })
   if (!team) throw createError({ statusCode: 404, message: 'This roster link is no longer available.' })
   const today = facilityDateParts(new Date()).date
-  if (body.action === 'details') return { teamName: team.name, today }
+  if (preview || body.action === 'details') {
+    return { teamName: team.name, today, ...(getCookie(event, VIEW_AS_COOKIE) ? { readOnly: true } : {}) }
+  }
 
   const details = registrationDetails(body, today)
   const { playerName, email, dateOfBirth, relationship } = details

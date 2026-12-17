@@ -27,7 +27,7 @@
           <div v-if="!team.packages.length" class="rounded-xl bg-black/20 border border-white/10 p-4 text-gray-400 text-sm">No active hours. Contact us to create a custom practice plan for your team.</div>
         </div>
 
-        <TeamRosterLink v-if="team.rosterToken" :team="team" dark class="mb-5" />
+        <TeamRosterLink v-if="team.rosterPath" :team="team" dark class="mb-5" />
         <TeamSignupCard v-if="team.signup" :team="team" class="mb-7" />
         <TeamHoursCard v-if="data.rates?.length && ['owner', 'coach', 'manager'].includes(team.currentUserRole)" :team-id="team.id" :rates="data.rates" class="mb-7" />
 
