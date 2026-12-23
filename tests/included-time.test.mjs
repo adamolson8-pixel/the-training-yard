@@ -31,8 +31,8 @@ const booked = (kind, date, minutes = 60, extra = {}) => ({
   user_id: USER, booking_date: date, included_minutes: minutes, status: 'confirmed', hold_expires_at: null,
   start_at: `${date}T23:00:00.000Z`, cage_units: kind === 'cage' ? 1 : 0, turf_units: kind === 'turf' ? 1 : 0, ...extra,
 })
-const cover = (type, serviceId, date, rows = [], { status = 'active', includesTurf = true, userId = USER } = {}) =>
-  memberCoverage(fakeSupabase(rows), userId, { membership_type: type, membership_status: status }, service(serviceId), date, includesTurf, NOW)
+const cover = (type, serviceId, date, rows = [], { status = 'active', includesTurf = true, userId = USER, turfDaily = false } = {}) =>
+  memberCoverage(fakeSupabase(rows), userId, { membership_type: type, membership_status: status, turf_included_daily: turfDaily }, service(serviceId), date, includesTurf, NOW)
 
 test('weeks run Monday through Sunday, across year end', () => {
   assert.deepEqual(facilityWeek('2026-12-21'), { monday: '2026-12-21', sunday: '2026-12-27' })
@@ -110,4 +110,21 @@ test('cage-only team members, inactive members and guests get no free turf', asy
   const guest = await memberCoverage(fakeSupabase([]), null, null, service('half_turf_60'), day)
   assert.equal(guest.amountCents, 7500)
   assert.equal(guest.includedMinutes, 0)
+})
+
+test('daily turf exception: one free turf hour a day, for that member only', async () => {
+  const used = [booked('turf', '2026-12-22')]
+  const daily = { turfDaily: true }
+  const nextDay = await cover('family', 'half_turf_60', '2026-12-23', used, daily)
+  assert.equal(nextDay.amountCents, 0)
+  assert.equal(nextDay.period, 'day')
+  const second = await cover('family', 'half_turf_60', '2026-12-22', used, daily)
+  assert.equal(second.amountCents, 5625)
+  assert.equal(second.allowanceUsed, true)
+  // Cage time is unchanged, and other members stay weekly
+  assert.equal((await cover('family', 'single_cage_60', '2026-12-22', used, daily)).amountCents, 0)
+  assert.equal((await cover('family', 'half_turf_60', '2026-12-23', used)).amountCents, 5625)
+  // Only while the membership is active and includes turf
+  assert.equal((await cover('family', 'half_turf_60', '2026-12-23', [], { ...daily, status: 'canceled' })).amountCents, 7500)
+  assert.equal((await cover('family', 'half_turf_60', '2026-12-23', [], { ...daily, includesTurf: false })).amountCents, 7500)
 })

@@ -8,6 +8,9 @@
  *
  * Weeks run Monday through Sunday. maxUpcomingCageBookings caps how many
  * included cage bookings a member can hold at a time.
+ *
+ * Staff can give one member a turf hour every day instead of every week with
+ * profiles.turf_included_daily.
  */
 export type MemberBenefits = { dailyCageMinutes: number; weeklyTurfMinutes: number; maxUpcomingCageBookings: number }
 
@@ -29,3 +32,4 @@ export const PLAN_CAGE_TEXT = {
   family: 'Two cages for 1 hour each, every day',
 }
 export const PLAN_TURF_TEXT = '1 hour of turf every week'
+export const DAILY_TURF_TEXT = '1 hour of turf every day'

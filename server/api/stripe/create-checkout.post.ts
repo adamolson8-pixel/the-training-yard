@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
   let includesTurf = true
   let customerEmail = String(body.customerEmail).trim().toLowerCase()
   if (userId) {
-    const { data: profile } = await (supabase as any).from('profiles').select('email,membership_status,membership_type,membership_discount_code,membership_team_id').eq('id', userId).single()
+    const { data: profile } = await (supabase as any).from('profiles').select('email,membership_status,membership_type,turf_included_daily,membership_discount_code,membership_team_id').eq('id', userId).single()
     memberProfile = profile
     membershipStatus = profile?.membership_status || 'none'
     includesTurf = await membershipIncludesTurf(supabase, profile)

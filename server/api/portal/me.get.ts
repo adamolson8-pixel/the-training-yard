@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
   const result = await (supabase as any)
     .from('profiles')
-    .select('id, email, full_name, phone, emergency_contact, role, membership_type, membership_status, membership_start, membership_expires, membership_discount_code, membership_team_id, waiver_signed, waiver_signed_at, stripe_customer_id, stripe_subscription_id, dependents, team_standard_hours, team_buyout_hours')
+    .select('id, email, full_name, phone, emergency_contact, role, membership_type, membership_status, membership_start, membership_expires, membership_discount_code, membership_team_id, turf_included_daily, waiver_signed, waiver_signed_at, stripe_customer_id, stripe_subscription_id, dependents, team_standard_hours, team_buyout_hours')
     .eq('id', user.id)
     .single()
 

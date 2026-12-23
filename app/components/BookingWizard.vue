@@ -419,7 +419,7 @@
           </button>
         </div>
         <p v-if="quote?.includedLimitReached" class="text-xs text-amber-400 mt-3 text-center">You already have {{ quote.maxUpcomingIncludedBookings }} upcoming included bookings, so this one is at the member rate. Your included cage time is available again once one of those sessions has happened or is cancelled.</p>
-        <p v-else-if="quote?.includedAllowanceUsed" class="text-xs text-amber-400 mt-3 text-center">{{ quote.includedPeriod === 'week' ? 'Your included turf hour for that week (Monday to Sunday) is already booked' : 'Your included cage time for that day is already booked' }}, so this one is at the member rate.</p>
+        <p v-else-if="quote?.includedAllowanceUsed" class="text-xs text-amber-400 mt-3 text-center">{{ quote.includedPeriod === 'week' ? 'Your included turf hour for that week (Monday to Sunday) is already booked' : store.service?.facilityType === 'turf' ? 'Your included turf hour for that day is already booked' : 'Your included cage time for that day is already booked' }}, so this one is at the member rate.</p>
         <p v-if="quote && quote.amountCents === 0" class="text-xs text-green-400 mt-3 text-center">No payment needed. This time is included with your membership and confirms right away.</p>
         <p v-else-if="!store.service?.isTeam" class="text-xs text-gray-500 mt-3 text-center">Payments processed securely by Stripe. You'll be redirected to complete payment.</p>
         <p v-else class="text-xs text-gray-500 mt-3 text-center">Package hours are deducted atomically when the booking is confirmed.</p>
@@ -466,6 +466,7 @@ function memberTextFor(service: Service) {
   if (!isMember.value) return service.memberText
   if (service.facilityType === 'cage') return isFamily.value ? 'Included (2 hrs/day)' : 'Included (1 hr/day)'
   if (service.facilityType === 'turf' && isCageOnlyMember.value) return `Not included, ${formatPrice(service.priceCents)}`
+  if (service.facilityType === 'turf' && profileData.value?.turf_included_daily) return 'Included (1 hr/day)'
   return service.memberText
 }
 function memberNoteFor(service: Service) {
@@ -476,7 +477,11 @@ function memberNoteFor(service: Service) {
       ? `Your family gets two cages for an hour each every day. Book each cage hour separately, at the same time or different times (up to ${max} included bookings at a time)`
       : `Your first hour of cage time each day is included with your membership (up to ${max} included bookings at a time)`
   }
-  if (service.facilityType === 'turf' && !isCageOnlyMember.value) return 'One hour of turf each week (Monday to Sunday) is included with your membership'
+  if (service.facilityType === 'turf' && !isCageOnlyMember.value) {
+    return profileData.value?.turf_included_daily
+      ? 'One hour of turf each day is included with your membership'
+      : 'One hour of turf each week (Monday to Sunday) is included with your membership'
+  }
   return ''
 }
 function remainingHoursForService(service: { id: string }) {
