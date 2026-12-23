@@ -99,7 +99,7 @@ const { data: booking, pending, error } = await useFetch<{
 // matches what actually cleared. Guarded so it fires at most once per page view.
 const purchaseTracked = ref(false)
 watch(booking, (b) => {
-  // Only paid bookings are purchases (not team hours or a member's included hour)
+  // Only paid bookings are purchases (not team hours or a member's included time)
   if (!b || purchaseTracked.value || !b.amountTotal) return
   purchaseTracked.value = true
   useTrackEvent('purchase', {
