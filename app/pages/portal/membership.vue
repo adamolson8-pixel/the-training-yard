@@ -32,9 +32,9 @@
         <span v-if="cageOnly"> · cage-only membership (turf not included)</span>
       </div>
       <ul class="space-y-2 text-sm text-gray-300">
-        <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Up to 1 hour of single cage time per day</li>
+        <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ isFamilyMembership(profile?.membership_type) ? PLAN_CAGE_TEXT.family : PLAN_CAGE_TEXT.individual }}</li>
         <template v-if="!cageOnly">
-          <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> 1 booking of Open Turf (Half Facility) per week</li>
+          <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ PLAN_TURF_TEXT }} (half the facility)</li>
           <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Walk-On Access to unreserved turf</li>
         </template>
         <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> 25% off all additional {{ cageOnly ? 'cage ' : '' }}rentals</li>
@@ -140,8 +140,8 @@
           <div class="text-white text-3xl font-bold mb-1">$89<span class="text-base font-normal text-gray-400">/mo</span></div>
           <p class="text-gray-400 text-sm mb-5">One athlete. All the perks.</p>
           <ul class="space-y-2 text-sm text-gray-300 mb-6 flex-1">
-            <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Daily 1-hour cage access included</li>
-            <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> One turf session per week</li>
+            <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ PLAN_CAGE_TEXT.individual }}</li>
+            <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ PLAN_TURF_TEXT }}</li>
             <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Walk-On Access to unreserved turf</li>
             <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> 25% off additional rentals</li>
             <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Parent/coach helpers are free</li>
@@ -172,8 +172,8 @@
           <div class="text-white text-3xl font-bold mb-1">$129<span class="text-base font-normal text-gray-400">/mo</span></div>
           <p class="text-gray-400 text-sm mb-5">All household members included.</p>
           <ul class="space-y-2 text-sm text-gray-300 mb-6 flex-1">
-            <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Shared daily 1-hour cage access</li>
-            <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> One turf session per week</li>
+            <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ PLAN_CAGE_TEXT.family }}</li>
+            <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ PLAN_TURF_TEXT }}</li>
             <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Walk-On Access to unreserved turf</li>
             <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> 25% off additional rentals</li>
             <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Covers all immediate family members</li>
@@ -400,6 +400,7 @@
 </template>
 
 <script setup lang="ts">
+import { PLAN_CAGE_TEXT, PLAN_TURF_TEXT, isFamilyMembership } from '~/utils/memberBenefits'
 definePageMeta({ layout: 'portal', middleware: ['customer'] })
 useHead({ title: 'Membership — Training Yard' })
 
@@ -524,9 +525,9 @@ const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { min
 const teamBenefits = computed(() => {
   const family = teamBasePlan.value === 'family'
   if (teamRate.value?.includesTurf === false) {
-    return [family ? 'Shared daily 1-hour cage access' : 'Daily 1-hour cage access included', '25% off additional cage rentals', 'Parent/coach helpers are free', 'Cage access only: turf is not included']
+    return [family ? PLAN_CAGE_TEXT.family : PLAN_CAGE_TEXT.individual, '25% off additional cage rentals', 'Parent/coach helpers are free', 'Cage access only: turf is not included']
   }
-  return [family ? 'Shared daily 1-hour cage access' : 'Daily 1-hour cage access included', 'One turf session per week', 'Walk-On Access to unreserved turf', '25% off additional rentals', 'Parent/coach helpers are free']
+  return [family ? PLAN_CAGE_TEXT.family : PLAN_CAGE_TEXT.individual, PLAN_TURF_TEXT, 'Walk-On Access to unreserved turf', '25% off additional rentals', 'Parent/coach helpers are free']
 })
 
 const codeReady = computed(() => !teamCode.value.trim()

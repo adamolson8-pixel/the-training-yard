@@ -53,8 +53,8 @@
                 <div class="flex items-center gap-2">
                   <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide bg-green-500/20 text-green-400 uppercase">Member 🌟</span>
                   <span class="flex items-baseline gap-0.5 text-green-400">
-                    <template v-if="service.memberText">
-                      <span class="text-sm font-bold">{{ service.memberText }}</span>
+                    <template v-if="memberTextFor(service)">
+                      <span class="text-sm font-bold">{{ memberTextFor(service) }}</span>
                     </template>
                     <template v-else>
                       <span class="text-xl font-bold">{{ formatPrice(service.memberPriceCents) }}</span>
@@ -64,8 +64,8 @@
                 </div>
               </div>
 
-              <div v-if="isMember && service.facilityType === 'cage'" class="mb-3 rounded-lg bg-green-500/15 border border-green-500/30 px-2.5 py-1.5 text-xs font-bold text-green-400">
-                ✓ Your first hour of cage time each day is included with your membership (up to 3 included bookings at a time)
+              <div v-if="memberNoteFor(service)" class="mb-3 rounded-lg bg-green-500/15 border border-green-500/30 px-2.5 py-1.5 text-xs font-bold text-green-400">
+                ✓ {{ memberNoteFor(service) }}
               </div>
               <div class="text-gray-400 text-xs mb-3">{{ service.description }}</div>
               <div class="flex gap-3 text-xs text-gray-500">
@@ -366,12 +366,12 @@
           </div>
           <div class="border-t border-white/10 pt-3 flex justify-between items-center">
             <span class="font-bold text-white text-base">Total Due</span>
-            <!-- Member's included daily cage hour (from the server quote) -->
+            <!-- Member's included cage or turf time (from the server quote) -->
             <span v-if="quoteLoading" class="text-sm text-gray-400">Checking your membership…</span>
             <template v-else-if="quote && quote.includedMinutes > 0">
               <div class="text-right">
                 <span class="text-3xl font-bold text-green-400">{{ quote.amountCents === 0 ? 'Included' : formatPrice(quote.amountCents) }}</span>
-                <div class="text-xs text-gray-500 mt-0.5">{{ quote.includedMinutes }} min included with your membership today ✓</div>
+                <div class="text-xs text-gray-500 mt-0.5">{{ quote.includedMinutes }} min included with your membership {{ quote.includedPeriod === 'week' ? 'this week' : 'that day' }} ✓</div>
               </div>
             </template>
             <template v-else-if="memberRateApplies">
@@ -418,7 +418,8 @@
             <span v-else>🔒 Secure Checkout — {{ formatPrice(quote ? quote.amountCents : memberRateApplies ? (store.service?.memberPriceCents ?? 0) : (store.service?.priceCents ?? 0)) }}</span>
           </button>
         </div>
-        <p v-if="quote?.includedLimitReached" class="text-xs text-amber-400 mt-3 text-center">You already have {{ quote.maxUpcomingIncludedBookings }} upcoming included bookings, so this one is at the member rate. Your included hour is available again once one of those sessions has happened or is cancelled.</p>
+        <p v-if="quote?.includedLimitReached" class="text-xs text-amber-400 mt-3 text-center">You already have {{ quote.maxUpcomingIncludedBookings }} upcoming included bookings, so this one is at the member rate. Your included cage time is available again once one of those sessions has happened or is cancelled.</p>
+        <p v-else-if="quote?.includedAllowanceUsed" class="text-xs text-amber-400 mt-3 text-center">{{ quote.includedPeriod === 'week' ? 'Your included turf hour for that week (Monday to Sunday) is already booked' : 'Your included cage time for that day is already booked' }}, so this one is at the member rate.</p>
         <p v-if="quote && quote.amountCents === 0" class="text-xs text-green-400 mt-3 text-center">No payment needed. This time is included with your membership and confirms right away.</p>
         <p v-else-if="!store.service?.isTeam" class="text-xs text-gray-500 mt-3 text-center">Payments processed securely by Stripe. You'll be redirected to complete payment.</p>
         <p v-else class="text-xs text-gray-500 mt-3 text-center">Package hours are deducted atomically when the booking is confirmed.</p>
@@ -429,7 +430,8 @@
 </template>
 
 <script setup lang="ts">
-import { SERVICES, formatPrice } from '~/utils/services'
+import { SERVICES, formatPrice, type Service } from '~/utils/services'
+import { benefitsFor, isFamilyMembership } from '~/utils/memberBenefits'
 import { isOpenDay } from '~/utils/timeSlots'
 import { useBookingStore } from '~/stores/booking'
 
@@ -439,7 +441,7 @@ const profileData = ref<any>(null)
 
 const isMember = computed(() => profileData.value?.membership_status === 'active')
 // Cage-only team members (no turf benefits) get the member rate on cages only
-// Server quote for the selected service + date (logged-in members): includes the daily cage hour
+// Server quote for the selected service + date (logged-in members): includes their free cage or turf time
 const quote = ref<any>(null)
 const quoteLoading = ref(false)
 watch(() => [store.step, store.service?.id, store.date, user.value?.id], async () => {
@@ -457,6 +459,26 @@ watch(() => [store.step, store.service?.id, store.date, user.value?.id], async (
 
 const memberRateApplies = computed(() => isMember.value && Boolean(store.service?.memberPriceCents)
   && (profileData.value?.membership_includes_turf !== false || store.service?.facilityType === 'cage'))
+// What the membership includes for a session type, matching the server's rules (server/utils/includedTime.ts)
+const isFamily = computed(() => isFamilyMembership(profileData.value?.membership_type))
+const isCageOnlyMember = computed(() => isMember.value && profileData.value?.membership_includes_turf === false)
+function memberTextFor(service: Service) {
+  if (!isMember.value) return service.memberText
+  if (service.facilityType === 'cage') return isFamily.value ? 'Included (2 hrs/day)' : 'Included (1 hr/day)'
+  if (service.facilityType === 'turf' && isCageOnlyMember.value) return `Not included, ${formatPrice(service.priceCents)}`
+  return service.memberText
+}
+function memberNoteFor(service: Service) {
+  if (!isMember.value) return ''
+  if (service.facilityType === 'cage') {
+    const max = benefitsFor(profileData.value?.membership_type).maxUpcomingCageBookings
+    return isFamily.value
+      ? `Your family gets two cages for an hour each every day. Book each cage hour separately, at the same time or different times (up to ${max} included bookings at a time)`
+      : `Your first hour of cage time each day is included with your membership (up to ${max} included bookings at a time)`
+  }
+  if (service.facilityType === 'turf' && !isCageOnlyMember.value) return 'One hour of turf each week (Monday to Sunday) is included with your membership'
+  return ''
+}
 function remainingHoursForService(service: { id: string }) {
   return Number(service.id.startsWith('full_buyout') ? profileData.value?.team_buyout_hours || 0 : profileData.value?.team_standard_hours || 0)
 }
@@ -622,7 +644,7 @@ async function startCheckout() {
         waiverSignerName: store.waiverSignerName,
       },
     })
-    // Fully covered by the member's included hour: already confirmed, no payment page
+    // Fully covered by the member's included time: already confirmed, no payment page
     if (res.included && res.bookingId) window.location.assign(`/booking-success?session_id=included_${res.bookingId}`)
     else if (res.url) window.location.assign(res.url)
   } catch (err: unknown) {

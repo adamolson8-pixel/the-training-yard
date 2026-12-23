@@ -1,9 +1,9 @@
 import Stripe from 'stripe'
 import { serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
-import { assertWithinBookingHorizon, bookingPrice, bookingWindow, displayTime, serviceCapacity } from '../../utils/booking'
+import { assertWithinBookingHorizon, bookingWindow, displayTime, serviceCapacity } from '../../utils/booking'
 import { membershipIncludesTurf } from '../../utils/teamMembership'
 import { assertTeamBookingAllowed } from '../../utils/teamBooking'
-import { includedCoverage, includedMinutesUsed, upcomingIncludedBookings } from '../../utils/includedTime'
+import { memberCoverage } from '../../utils/includedTime'
 import { sendAdminNotification, sendBookingConfirmation } from '../../utils/email'
 
 export default defineEventHandler(async (event) => {
@@ -23,21 +23,21 @@ export default defineEventHandler(async (event) => {
   const user = await serverSupabaseUser(event).catch(() => null)
   const userId = (user as any)?.id || (user as any)?.sub || null
 
+  let memberProfile: any = null
   let membershipStatus = 'none'
   let includesTurf = true
   let customerEmail = String(body.customerEmail).trim().toLowerCase()
   if (userId) {
-    const { data: profile } = await (supabase as any).from('profiles').select('email,membership_status,membership_discount_code,membership_team_id').eq('id', userId).single()
+    const { data: profile } = await (supabase as any).from('profiles').select('email,membership_status,membership_type,membership_discount_code,membership_team_id').eq('id', userId).single()
+    memberProfile = profile
     membershipStatus = profile?.membership_status || 'none'
     includesTurf = await membershipIncludesTurf(supabase, profile)
     customerEmail = profile?.email || user?.email || customerEmail
   }
   await assertTeamBookingAllowed(supabase, userId, membershipStatus)
-  // Members' included daily cage hour: covered minutes are free, the rest at the member rate
-  const coverage = userId
-    ? includedCoverage(service, membershipStatus, await includedMinutesUsed(supabase, userId, String(body.date)), await upcomingIncludedBookings(supabase, userId))
-    : { includedMinutes: 0, chargedMinutes: service.durationMinutes, amountCents: null, limitReached: false }
-  const amountCents = coverage.amountCents ?? bookingPrice(service, membershipStatus, includesTurf)
+  // Members' included daily cage time and weekly turf hour: covered minutes are free, the rest at the member rate
+  const coverage = await memberCoverage(supabase, userId, memberProfile, service, String(body.date), includesTurf)
+  const amountCents = coverage.amountCents
 
   const { data: waiverDocument, error: waiverDocumentError } = await (supabase as any)
     .from('waiver_documents').select('*').eq('slug', 'facility-liability-release').eq('active', true).order('version', { ascending: false }).limit(1).single()
@@ -95,7 +95,7 @@ export default defineEventHandler(async (event) => {
   }
   await (supabase as any).from('bookings').update({ waiver_signature_id: signature.id, included_minutes: coverage.includedMinutes }).eq('id', bookingId)
 
-  // Fully covered by the included hour: confirm now, no payment
+  // Fully covered by the membership's included time: confirm now, no payment
   if (amountCents === 0) {
     const { data: booking, error: confirmError } = await (supabase as any).from('bookings').update({
       status: 'confirmed', payment_status: 'paid', confirmed_at: new Date().toISOString(), hold_expires_at: null,

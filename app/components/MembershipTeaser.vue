@@ -9,7 +9,7 @@
         <span class="badge-primary mb-4 inline-block">Memberships</span>
         <h2 class="heading-lg text-white mb-4">Train Consistently. Save Significantly.</h2>
         <p class="text-gray-400 max-w-2xl mx-auto text-lg">
-          Stop paying per visit. Memberships include daily cage time, a weekly turf session, and 25% off additional rentals.
+          Stop paying per visit. Memberships include daily cage time, a weekly turf hour, and 25% off additional rentals.
         </p>
       </div>
 
@@ -75,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { PLAN_CAGE_TEXT, PLAN_TURF_TEXT } from '~/utils/memberBenefits'
 import { TEAM_PRICING } from '~/utils/teamPricing'
 
 const tiers = [
@@ -86,8 +87,8 @@ const tiers = [
     popular: false,
     cta: 'Get Started',
     features: [
-      'Daily 1-hour cage access included',
-      'One turf session per week',
+      PLAN_CAGE_TEXT.individual,
+      PLAN_TURF_TEXT,
       'Walk-On Access to unreserved turf',
       '25% off additional rentals',
       'Parent/coach helpers are free',
@@ -102,8 +103,8 @@ const tiers = [
     popular: true,
     cta: 'Join Now',
     features: [
-      'Shared daily 1-hour cage access',
-      'One turf session per week',
+      PLAN_CAGE_TEXT.family,
+      PLAN_TURF_TEXT,
       'Walk-On Access to unreserved turf',
       '25% off additional rentals',
       'Parent/coach helpers are free',

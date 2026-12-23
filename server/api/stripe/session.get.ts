@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   let bookingId = ''
   let amountTotal = 0
   let paid = false
-  // Bookings with no Stripe payment: team hours (redeemed_) and members' included hour (included_)
+  // Bookings with no Stripe payment: team hours (redeemed_) and members' included time (included_)
   const noPaymentPrefix = ['redeemed_', 'included_'].find(prefix => sessionId.startsWith(prefix))
   if (noPaymentPrefix) {
     const user = await requireAuth(event)
