@@ -60,7 +60,10 @@
                 <div class="text-gray-400 text-xs">{{ u.email }}</div>
                 <button class="text-[11px] font-bold text-red-600 hover:text-red-700 disabled:opacity-50" :disabled="viewingId === u.id" @click="viewPortalAs(u.id)">{{ viewingId === u.id ? 'Opening…' : '👁 View portal' }}</button>
               </td>
-              <td class="px-4 py-3 text-gray-600 text-xs">{{ planLabel(u.membership_type) }}</td>
+              <td class="px-4 py-3 text-gray-600 text-xs">
+                {{ planLabel(u.membership_type) }}
+                <span v-if="u.turf_included_daily" class="ml-1 px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[10px] uppercase font-bold" title="Exception for this member: 1 free hour of turf every day instead of every week">Daily turf</span>
+              </td>
               <td class="px-4 py-3">
                 <span class="px-2 py-0.5 rounded-full text-xs font-bold" :class="statusBadge(u.membership_status)">
                   {{ u.membership_status || 'none' }}

@@ -5,19 +5,20 @@ import { addFacilityDays, bookingPrice, type serviceCapacity } from './booking'
 /**
  * Members' included time (amounts per plan are in app/utils/memberBenefits.ts):
  * - Cage: a number of single-cage minutes per account per day (by booking date).
- * - Turf: a number of turf minutes per account per week, Monday through Sunday.
+ * - Turf: a number of turf minutes per account per week, Monday through Sunday
+ *   (or per day for members with the profiles.turf_included_daily exception).
  *   Cage-only team memberships don't include turf.
  * Covered minutes are free; anything beyond is charged at the member rate.
  */
 type BookingService = ReturnType<typeof serviceCapacity>['service']
-type MemberProfile = { membership_status?: string | null; membership_type?: string | null } | null | undefined
+type MemberProfile = { membership_status?: string | null; membership_type?: string | null; turf_included_daily?: boolean | null } | null | undefined
 
 export type IncludedCoverage = {
   includedMinutes: number
   chargedMinutes: number
   /** What the customer pays, after included time and any member rate. */
   amountCents: number
-  /** Whether the included time resets daily (cage) or weekly (turf); null when none applies. */
+  /** Whether the included time resets daily or weekly; null when none applies. */
   period: 'day' | 'week' | null
   /** Included minutes already booked in that day or week. */
   usedMinutes: number
@@ -95,11 +96,11 @@ export async function memberCoverage(
   const isCage = service.facilityType === 'cage'
   if (!isCage && !(service.facilityType === 'turf' && includesTurf)) return none
 
-  const period = isCage ? 'day' as const : 'week' as const
+  const period = isCage || profile.turf_included_daily ? 'day' as const : 'week' as const
   const week = facilityWeek(bookingDate)
   const usedMinutes = isCage
     ? await includedMinutesUsed(supabase, userId, 'cage_units', bookingDate, bookingDate, now)
-    : await includedMinutesUsed(supabase, userId, 'turf_units', week.monday, week.sunday, now)
+    : await includedMinutesUsed(supabase, userId, 'turf_units', period === 'day' ? bookingDate : week.monday, period === 'day' ? bookingDate : week.sunday, now)
   if (isCage && await upcomingIncludedCageBookings(supabase, userId, now) >= benefits.maxUpcomingCageBookings) {
     return { ...none, period, usedMinutes, limitReached: true }
   }

@@ -34,7 +34,7 @@
       <ul class="space-y-2 text-sm text-gray-300">
         <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ isFamilyMembership(profile?.membership_type) ? PLAN_CAGE_TEXT.family : PLAN_CAGE_TEXT.individual }}</li>
         <template v-if="!cageOnly">
-          <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ PLAN_TURF_TEXT }} (half the facility)</li>
+          <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> {{ profile?.turf_included_daily ? DAILY_TURF_TEXT : PLAN_TURF_TEXT }} (half the facility)</li>
           <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> Walk-On Access to unreserved turf</li>
         </template>
         <li class="flex items-start gap-2"><span class="text-green-400 mt-0.5">✓</span> 25% off all additional {{ cageOnly ? 'cage ' : '' }}rentals</li>
@@ -400,7 +400,7 @@
 </template>
 
 <script setup lang="ts">
-import { PLAN_CAGE_TEXT, PLAN_TURF_TEXT, isFamilyMembership } from '~/utils/memberBenefits'
+import { DAILY_TURF_TEXT, PLAN_CAGE_TEXT, PLAN_TURF_TEXT, isFamilyMembership } from '~/utils/memberBenefits'
 definePageMeta({ layout: 'portal', middleware: ['customer'] })
 useHead({ title: 'Membership — Training Yard' })
 

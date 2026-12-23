@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const { service } = serviceCapacity(String(query.service_id || ''))
   const supabase = serverSupabaseServiceRole(event)
   const { data: profile } = await (supabase as any).from('profiles')
-    .select('membership_status,membership_type,membership_discount_code,membership_team_id').eq('id', user.id).single()
+    .select('membership_status,membership_type,turf_included_daily,membership_discount_code,membership_team_id').eq('id', user.id).single()
   const coverage = await memberCoverage(supabase, user.id, profile, service, date, await membershipIncludesTurf(supabase, profile))
   return {
     amountCents: coverage.amountCents,
